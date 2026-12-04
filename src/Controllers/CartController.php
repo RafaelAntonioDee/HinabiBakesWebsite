@@ -75,17 +75,21 @@ class CartController extends Controller {
             $errors[] = 'Please choose a valid payment method.';
         }
 
-        // Merge cart lines into [product_id => quantity]
+        // Merge cart lines into [product_id => quantity] and enforce max 5 per item
         $items = [];
         if (empty($errors)) {
             foreach ($cartItems as $line) {
                 $productId = (int)($line['id'] ?? 0);
                 $qty       = (int)($line['qty'] ?? 0);
-                if ($productId <= 0 || $qty <= 0 || $qty > 999) {
+                if ($productId <= 0 || $qty <= 0) {
                     $errors[] = 'Your cart contains an invalid item. Please update your cart.';
                     break;
                 }
                 $items[$productId] = ($items[$productId] ?? 0) + $qty;
+                if ($items[$productId] > 5) {
+                    $errors[] = 'Maximum of 5 per item is allowed per order.';
+                    break;
+                }
             }
         }
 

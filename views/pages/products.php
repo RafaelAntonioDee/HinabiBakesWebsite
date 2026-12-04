@@ -65,8 +65,10 @@
     </div>
     <!-- Cart Added Toast Notification -->
     <div x-show="showToast" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 translate-y-0" x-transition:leave-end="opacity-0 translate-y-2"
-         class="fixed bottom-6 right-6 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-5 py-3 text-sm font-medium shadow-lg flex items-center gap-2 z-50" style="display: none;">
-        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+         :class="toastType === 'warning' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+         class="fixed bottom-6 right-6 border rounded-xl px-5 py-3 text-sm font-medium shadow-lg flex items-center gap-2 z-50" style="display: none;">
+        <svg x-show="toastType !== 'warning'" class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <svg x-show="toastType === 'warning'" class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>
         <span x-text="toastMessage"></span>
     </div>
 </main>
@@ -76,20 +78,34 @@ function productCatalog() {
     return {
         showToast: false,
         toastMessage: '',
+        toastType: 'success',
+        toastTimer: null,
 
         addToCart(product) {
+            const MAX_QTY = 5;
             let cart = JSON.parse(localStorage.getItem('hinabi_cart') || '[]');
             const existing = cart.find(item => item.id === product.id);
             if (existing) {
+                if (existing.qty >= MAX_QTY) {
+                    this.triggerToast('Maximum of 5 per item allowed for ' + product.name, 'warning');
+                    return;
+                }
                 existing.qty += 1;
             } else {
                 cart.push({ ...product, qty: 1 });
             }
             localStorage.setItem('hinabi_cart', JSON.stringify(cart));
+            window.dispatchEvent(new Event('storage'));
 
-            this.toastMessage = product.name + ' added to cart';
+            this.triggerToast(product.name + ' added to cart', 'success');
+        },
+
+        triggerToast(message, type = 'success') {
+            this.toastMessage = message;
+            this.toastType = type;
             this.showToast = true;
-            setTimeout(() => { this.showToast = false; }, 2000);
+            clearTimeout(this.toastTimer);
+            this.toastTimer = setTimeout(() => { this.showToast = false; }, 2200);
         }
     };
 }

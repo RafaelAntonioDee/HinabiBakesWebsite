@@ -207,6 +207,10 @@
             <p class="text-gray-600 text-sm mb-6" x-text="confirmMessage"></p>
 
             <div class="bg-amber-50/60 rounded-xl p-4 mb-6 text-left">
+                <div class="flex justify-between text-sm text-gray-600 mb-1" x-show="confirmOrderNumber">
+                    <span>Order Number</span>
+                    <span class="font-semibold text-amber-900 font-mono" x-text="confirmOrderNumber"></span>
+                </div>
                 <div class="flex justify-between text-sm text-gray-600 mb-1">
                     <span>Total Items</span>
                     <span class="font-semibold text-gray-800" x-text="confirmItemCount + ' items'"></span>
@@ -238,12 +242,21 @@
 
 <script>
 function checkoutPage() {
+    const MAX_QTY = 5;
+    const rawItems = JSON.parse(localStorage.getItem('hinabi_cart') || '[]');
+    const items = rawItems.map(item => ({ ...item, qty: Math.min(MAX_QTY, Math.max(1, parseInt(item.qty, 10) || 1)) }));
+    if (JSON.stringify(rawItems) !== JSON.stringify(items)) {
+        localStorage.setItem('hinabi_cart', JSON.stringify(items));
+        window.dispatchEvent(new Event('storage'));
+    }
+
     return {
-        items: JSON.parse(localStorage.getItem('hinabi_cart') || '[]'),
+        items,
         paymentMethod: 'cod',
         submitting: false,
         orderConfirmed: false,
         confirmMessage: '',
+        confirmOrderNumber: '',
         confirmTotal: '0.00',
         confirmItemCount: 0,
         confirmPayment: '',
@@ -310,7 +323,8 @@ function checkoutPage() {
                         window.dispatchEvent(new Event('storage'));
 
                         this.confirmMessage = res.message || 'Your order has been placed successfully. We will start preparing your treats right away.';
-                        this.confirmTotal = savedTotal;
+                        this.confirmOrderNumber = res.order_number || '';
+                        this.confirmTotal = res.total || savedTotal;
                         this.confirmItemCount = savedCount;
                         this.confirmPayment = savedPayment;
                         this.confirmRedirect = res.redirect || '<?= url('/') ?>';

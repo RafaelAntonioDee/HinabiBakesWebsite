@@ -44,11 +44,15 @@
                                         </button>
                                         <span class="px-4 py-1.5 text-sm font-semibold text-gray-800 bg-white min-w-[2.5rem] text-center" x-text="item.qty"></span>
                                         <button type="button" @click="updateQty(index, 1)"
-                                                class="px-3 py-1.5 text-gray-600 hover:bg-amber-50 transition text-sm font-bold cursor-pointer">
+                                                :disabled="item.qty >= 5"
+                                                class="px-3 py-1.5 text-gray-600 hover:bg-amber-50 transition text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                                         </button>
                                     </div>
-                                    <span class="text-xs text-gray-400" x-text="'$' + parseFloat(item.price).toFixed(2) + ' / ' + (item.unit || 'each')"></span>
+                                    <div class="flex items-center gap-2">
+                                        <span x-show="item.qty >= 5" class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">Max 5</span>
+                                        <span class="text-xs text-gray-400" x-text="'$' + parseFloat(item.price).toFixed(2) + ' / ' + (item.unit || 'each')"></span>
+                                    </div>
                                     <button type="button" @click="removeItem(index)"
                                             class="text-rose-500 hover:text-rose-700 transition cursor-pointer p-1" title="Remove item">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -97,17 +101,30 @@
 
 <script>
 function cartPage() {
+    const MAX_QTY = 5;
+    const rawItems = JSON.parse(localStorage.getItem('hinabi_cart') || '[]');
+    const items = rawItems.map(item => ({ ...item, qty: Math.min(MAX_QTY, Math.max(1, parseInt(item.qty, 10) || 1)) }));
+    if (JSON.stringify(rawItems) !== JSON.stringify(items)) {
+        localStorage.setItem('hinabi_cart', JSON.stringify(items));
+    }
+
     return {
-        items: JSON.parse(localStorage.getItem('hinabi_cart') || '[]'),
+        items,
 
         saveCart() {
             localStorage.setItem('hinabi_cart', JSON.stringify(this.items));
+            window.dispatchEvent(new Event('storage'));
         },
 
         updateQty(index, delta) {
             const newQty = this.items[index].qty + delta;
             if (newQty < 1) {
                 this.removeItem(index);
+                return;
+            }
+            if (newQty > MAX_QTY) {
+                this.items[index].qty = MAX_QTY;
+                this.saveCart();
                 return;
             }
             this.items[index].qty = newQty;
