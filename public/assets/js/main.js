@@ -131,16 +131,24 @@ $(document).ready(function() {
         $form.data('submitting', true);
         $submitBtn.prop('disabled', true).addClass('opacity-60 cursor-not-allowed').text(loadingText);
 
-        $.ajax({
+        const isMultipart = ($form.attr('enctype') || '').toLowerCase() === 'multipart/form-data'
+            || $form.find('input[type="file"]').length > 0;
+        const ajaxOptions = {
             url: $form.attr('action'),
             method: ($form.attr('method') || 'POST').toUpperCase(),
-            data: $form.serialize(),
+            data: isMultipart ? new FormData($form[0]) : $form.serialize(),
             dataType: 'json',
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
                 'Accept': 'application/json'
             }
-        })
+        };
+        if (isMultipart) {
+            ajaxOptions.processData = false;
+            ajaxOptions.contentType = false;
+        }
+
+        $.ajax(ajaxOptions)
         .done(function(res) {
             if (res && res.success) {
                 if (res.redirect) {

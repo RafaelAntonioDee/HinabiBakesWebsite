@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Core\Session;
+use App\Core\SupabaseStorage;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\Order;
@@ -324,12 +325,45 @@ class AdminController extends Controller {
         $isActive = isset($_POST['is_active']) ? 1 : 0;
         $stock = max(0, (int)($_POST['stock'] ?? 0));
 
+        $existingProduct = $id > 0 ? $this->productModel->findById($id) : null;
+        if ($id > 0 && !$existingProduct) {
+            $err = 'Product not found.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 404);
+            }
+            flash('error', $err);
+            $this->redirect('/admin/products');
+            return;
+        }
+
+        $uploadedFile = $_FILES['image_file'] ?? null;
+        $hasNewUpload = is_array($uploadedFile) && (($uploadedFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+
         $errors = [];
         if ($name === '') {
             $errors['name'] = 'Product name is required.';
         }
-        if ($imageUrl === '') {
-            $errors['image_url'] = 'Image URL is required.';
+
+        if (!$hasNewUpload) {
+            if ($imageUrl === '' && $existingProduct) {
+                $imageUrl = (string)($existingProduct['image_url'] ?? '');
+            }
+            if ($imageUrl === '') {
+                $errors['image_file'] = 'Please upload a product image.';
+            }
+        }
+
+        $storage = new SupabaseStorage();
+        $uploadedNewUrl = null;
+
+        if (empty($errors) && $hasNewUpload) {
+            $uploadResult = $storage->uploadUploadedFile($uploadedFile, 'products', $name);
+            if (!$uploadResult['success']) {
+                $errors['image_file'] = $uploadResult['error'] ?? 'Failed to upload product image.';
+            } else {
+                $imageUrl = $uploadResult['url'];
+                $uploadedNewUrl = $imageUrl;
+            }
         }
 
         if (!empty($errors)) {
@@ -360,6 +394,19 @@ class AdminController extends Controller {
             $msg = $saved ? "Created new item '{$name}'!" : 'Failed to create product.';
         }
 
+        if ($saved) {
+            // If an existing product's image was replaced with a new upload, clean up the old bucket object
+            if ($uploadedNewUrl !== null && $existingProduct) {
+                $oldUrl = (string)($existingProduct['image_url'] ?? '');
+                if ($oldUrl !== '' && $oldUrl !== $uploadedNewUrl) {
+                    $storage->deleteByPublicUrl($oldUrl);
+                }
+            }
+        } elseif ($uploadedNewUrl !== null) {
+            // Roll back uploaded file if database save failed
+            $storage->deleteByPublicUrl($uploadedNewUrl);
+        }
+
         if ($this->isAjax()) {
             if ($saved) {
                 flash('success', $msg);
@@ -387,7 +434,12 @@ class AdminController extends Controller {
             return;
         }
 
+        $existingProduct = $this->productModel->findById($id);
         $deleted = $this->productModel->deleteProduct($id);
+        if ($deleted && $existingProduct && !empty($existingProduct['image_url'])) {
+            $storage = new SupabaseStorage();
+            $storage->deleteByPublicUrl((string)$existingProduct['image_url']);
+        }
         $msg = $deleted ? 'Product deleted.' : 'Failed to delete product.';
         if ($this->isAjax()) {
             if ($deleted) {
