@@ -138,6 +138,11 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
                     <a href="<?= url('/contact') ?>" class="text-sm lg:text-base font-semibold transition <?= str_starts_with($_route, '/contact') ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
                         Contact
                     </a>
+                <?php if ($_isLoggedIn): ?>
+                    <a href="<?= url('/orders') ?>" class="text-sm lg:text-base font-semibold transition <?= str_starts_with($_route, '/orders') ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
+                        My Orders
+                    </a>
+                <?php endif; ?> 
                 </div>
 
                 <!-- 2. Baker Navigation Buttons -->
@@ -285,6 +290,9 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
                 <a href="<?= url('/products') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/products') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Cookies &amp; Treats</a>
                 <a href="<?= url('/about') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/about') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">About Us</a>
                 <a href="<?= url('/contact') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/contact') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Contact</a>
+                <?php if ($_isLoggedIn): ?>
+                <a href="<?= url('/orders') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/orders') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">My Orders</a>
+              <?php endif; ?>
             </div>
 
             <div class="border-t border-amber-100 pt-2">
