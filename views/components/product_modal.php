@@ -134,13 +134,14 @@
                                     inputmode="numeric"
                                     x-model.number="orderQuantity"
                                     @input="orderQuantity = String(orderQuantity).replace(/\D/g, '')"
-                                    @change="orderQuantity = Math.max(1, Math.min(99, parseInt(orderQuantity, 10) || 1))"
+                                    @change="orderQuantity = Math.max(1, Math.min(maxModalQty(), parseInt(orderQuantity, 10) || 1))"
                                     class="w-12 text-center text-sm font-bold text-amber-950 border-x border-gray-200 py-1.5 focus:outline-none"
                                 >
                                 <button
                                     type="button"
-                                    @click="orderQuantity = Math.min(99, (parseInt(orderQuantity, 10) || 1) + 1)"
-                                    class="px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-amber-50 transition cursor-pointer"
+                                    @click="orderQuantity = Math.min(maxModalQty(), (parseInt(orderQuantity, 10) || 1) + 1)"
+                                    :disabled="(parseInt(orderQuantity, 10) || 1) >= maxModalQty()"
+                                    class="px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-amber-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                     aria-label="Increase quantity"
                                 >+</button>
                             </div>
@@ -412,6 +413,11 @@ function productCatalog() {
 
         toggleRatingFilter(star) {
             this.selectedRatingFilter = (this.selectedRatingFilter === star) ? null : star;
+        },
+
+        maxModalQty() {
+            const stock = this.activeProduct ? parseInt(this.activeProduct.stock, 10) : 99;
+            return (!isNaN(stock) && stock > 0) ? Math.min(99, stock) : 99;
         },
 
         sendAddToCart(productId, quantity, note, onSuccess, onAlways) {

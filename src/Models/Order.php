@@ -117,10 +117,15 @@ class Order extends Model {
                        u.email AS customer_email,
                        u.phone_number,
                        os.status AS status_name,
+                       pt.type AS payment_type_name,
+                       ps.status_type AS payment_status_name,
                        ad.street_address, ad.barangay, ad.city
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.id
                 LEFT JOIN order_status os ON o.status = os.id
+                LEFT JOIN payments pay ON o.payment_id = pay.id
+                LEFT JOIN payment_types pt ON pay.payment_type = pt.id
+                LEFT JOIN payment_statuses ps ON pay.payment_status = ps.id
                 LEFT JOIN user_address_details ad ON o.address_id = ad.id
                 WHERE 1=1";
         $params = [];
@@ -305,7 +310,7 @@ class Order extends Model {
             $db->beginTransaction();
 
             $cartStmt = $db->prepare(
-                "SELECT c.id, c.product_id, c.quantity, c.customer_note, p.name, p.price
+                "SELECT c.id, c.product_id, c.quantity, c.customer_note, p.name, p.price, p.stock, p.is_active
                  FROM carts c
                  INNER JOIN products p ON c.product_id = p.id
                  WHERE c.user_id = :user_id
@@ -326,8 +331,19 @@ class Order extends Model {
                 $noteParts[] = $checkoutNote;
             }
 
+            $qtyByProduct = [];
             foreach ($cartItems as $item) {
-                $subtotal += (float)$item['price'] * (int)$item['quantity'];
+                $pid = (int)$item['product_id'];
+                $qty = (int)$item['quantity'];
+                $qtyByProduct[$pid] = ($qtyByProduct[$pid] ?? 0) + $qty;
+                $stock = max(0, (int)($item['stock'] ?? 0));
+                if (empty($item['is_active']) || $qtyByProduct[$pid] > $stock) {
+                    $db->rollBack();
+                    $itemName = trim((string)($item['name'] ?? 'Item'));
+                    return ['success' => false, 'error' => "Only {$stock} {$itemName} available in stock."];
+                }
+
+                $subtotal += (float)$item['price'] * $qty;
                 $itemNote = trim((string)($item['customer_note'] ?? ''));
                 if ($itemNote !== '') {
                     $itemName = trim((string)($item['name'] ?? 'Item'));
@@ -336,11 +352,17 @@ class Order extends Model {
             }
             $orderCustomerNote = implode(' | ', $noteParts);
             $subtotal = round($subtotal, 2);
+            if ($subtotal < 100.00) {
+                $db->rollBack();
+                return ['success' => false, 'error' => 'Minimum order amount is ₱100.00 before checkout.'];
+            }
             $totalAmount = round($subtotal + $deliveryFee, 2);
             $orderNumber = 'HB-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
-            // 1. Create payment record (1: Cash on Delivery -> status 1, others -> status 3 Pending)
-            $paymentStatusId = ($paymentTypeId === 1) ? 1 : 3;
+            // 1. Create payment record (1: Cash on Delivery -> status 1, 2: GCash / 3: Bank -> status 3 Pending)
+            $paymentStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod'])
+                ? self::PAYMENT_STATUS_COD
+                : self::PAYMENT_STATUS_PENDING;
             $paySql = "INSERT INTO payments (payment_type, payment_status) VALUES (:payment_type, :payment_status)";
             if ($isPgsql) {
                 $paySql .= " RETURNING id";
@@ -406,9 +428,14 @@ class Order extends Model {
      * Get all orders belonging to a specific user
      */
     public function findByUser(int|string $userId): array {
-        $sql = "SELECT o.*, os.status AS status_name
+        $sql = "SELECT o.*, os.status AS status_name,
+                       pt.type AS payment_type_name,
+                       ps.status_type AS payment_status_name
                 FROM orders o
                 LEFT JOIN order_status os ON o.status = os.id
+                LEFT JOIN payments pay ON o.payment_id = pay.id
+                LEFT JOIN payment_types pt ON pay.payment_type = pt.id
+                LEFT JOIN payment_statuses ps ON pay.payment_status = ps.id
                 WHERE o.user_id = :user_id
                 ORDER BY o.id DESC";
         try {

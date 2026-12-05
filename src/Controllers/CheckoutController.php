@@ -10,6 +10,8 @@ use App\Models\Order;
 use App\Models\User;
 
 class CheckoutController extends Controller {
+    private const MIN_ORDER_SUBTOTAL = 100.00;
+
     /**
      * Display the checkout page
      */
@@ -35,6 +37,11 @@ class CheckoutController extends Controller {
 
         $totals = $cartModel->calculateTotals($cart);
         $subtotal = $totals['subtotal'];
+        if ($subtotal < self::MIN_ORDER_SUBTOTAL) {
+            flash('error', 'Minimum order amount is ₱100.00 before checkout.');
+            $this->redirect('/cart');
+            return;
+        }
         $deliveryFee = $this->calculateDeliveryFee($subtotal);
         $total = round($subtotal + $deliveryFee, 2);
 
@@ -107,6 +114,15 @@ class CheckoutController extends Controller {
         }
 
         $totals = $cartModel->calculateTotals($cart);
+        if ($totals['subtotal'] < self::MIN_ORDER_SUBTOTAL) {
+            $err = 'Minimum order amount is ₱100.00 before checkout.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => $err], 422);
+            }
+            flash('error', $err);
+            $this->redirect('/cart');
+            return;
+        }
         $deliveryFee = $this->calculateDeliveryFee($totals['subtotal']);
         $totalAmount = round($totals['subtotal'] + $deliveryFee, 2);
         $customerNote = trim((string)($_POST['customer_note'] ?? $_POST['notes'] ?? ''));

@@ -114,29 +114,31 @@ class CartController extends Controller {
         $productId = (int)($input['product_id'] ?? 0);
         $quantity = (int)($input['quantity'] ?? 0);
 
-        $updated = false;
+        $result = ['success' => false, 'error' => 'Item not found.'];
         if ($cartId > 0) {
-            $updated = $this->cartModel->updateQuantity($userId, $cartId, $quantity, true);
+            $result = $this->cartModel->updateQuantityWithStockCheck($userId, $cartId, $quantity, true);
         } elseif ($productId > 0) {
-            $updated = $this->cartModel->updateQuantity($userId, $productId, $quantity, false);
+            $result = $this->cartModel->updateQuantityWithStockCheck($userId, $productId, $quantity, false);
         }
 
+        $updated = !empty($result['success']);
         if ($this->isAjax()) {
             $items = $this->cartModel->getByUserId($userId);
             $totals = $this->cartModel->calculateTotals($items);
             $this->json([
                 'success'   => $updated,
-                'message'   => $updated ? ($quantity <= 0 ? 'Item removed from cart.' : 'Cart updated.') : 'Item not found.',
+                'message'   => $updated ? ($quantity <= 0 ? 'Item removed from cart.' : 'Cart updated.') : ($result['error'] ?? 'Item not found.'),
+                'error'     => $updated ? null : ($result['error'] ?? 'Item not found.'),
                 'items'     => $items,
                 'subtotal'  => $totals['subtotal'],
                 'itemCount' => $totals['itemCount'],
-            ], $updated ? 200 : 404);
+            ], $updated ? 200 : 422);
         }
 
         if ($updated) {
             flash('success', $quantity <= 0 ? 'Item removed from cart.' : 'Cart updated.');
         } else {
-            flash('error', 'Could not update cart item.');
+            flash('error', $result['error'] ?? 'Could not update cart item.');
         }
         $this->redirect('/cart');
     }

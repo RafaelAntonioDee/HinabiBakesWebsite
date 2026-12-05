@@ -18,6 +18,7 @@
             'price'         => number_format((float)($p['price'] ?? 0), 2),
             'unit'          => $p['unit'] ?? 'each',
             'image_url'     => $p['image_url'] ?? '',
+            'stock'         => max(0, (int)($p['stock'] ?? 0)),
         ];
     }
 ?>
@@ -183,7 +184,7 @@
                 <!-- Separate Card Footer: Quantity stepper and add-to-cart (clicks do not open the details modal) -->
                 <div class="px-6 py-3.5 bg-amber-50/50 border-t border-amber-100 flex items-center justify-between gap-2"
                      x-data="{
-                         qty: 1, min: 1, max: 99, added: false, adding: false,
+                         qty: 1, min: 1, max: <?= max(1, min(99, (int)($item['stock'] ?? 99))) ?>, added: false, adding: false,
                          unitPrice: <?= json_encode((float)($item['price'] ?? 0)) ?>,
                          clampQty() {
                              const parsed = parseInt(this.qty, 10);

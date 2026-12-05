@@ -67,6 +67,24 @@ class Cart extends Model {
             }
 
             $unitPrice = (float)$product['price'];
+            $stock = max(0, (int)($product['stock'] ?? 0));
+
+            // Ensure total quantity in cart for this product does not exceed available stock
+            $sumStmt = $db->prepare(
+                "SELECT COALESCE(SUM(quantity), 0) FROM " . self::TABLE . "
+                 WHERE user_id = :user_id AND product_id = :product_id"
+            );
+            $sumStmt->execute([
+                ':user_id'    => $userId,
+                ':product_id' => $productId,
+            ]);
+            $currentTotalInCart = (int)$sumStmt->fetchColumn();
+            if (($currentTotalInCart + $quantity) > $stock) {
+                $errMsg = $currentTotalInCart > 0
+                    ? "Only {$stock} {$product['name']} available in stock (you already have {$currentTotalInCart} in your cart)."
+                    : "Only {$stock} {$product['name']} available in stock.";
+                return ['success' => false, 'error' => $errMsg];
+            }
 
             $findStmt = $db->prepare(
                 "SELECT id, quantity FROM " . self::TABLE . "
@@ -134,13 +152,23 @@ class Cart extends Model {
      * Update cart item quantity (removes item if quantity <= 0).
      */
     public function updateQuantity(int|string $userId, int $cartIdOrProductId, int $quantity, bool $byCartId = true): bool {
+        $res = $this->updateQuantityWithStockCheck($userId, $cartIdOrProductId, $quantity, $byCartId);
+        return $res['success'];
+    }
+
+    /**
+     * Update the quantity of a cart item with stock validation.
+     *
+     * @return array{success: bool, error?: string}
+     */
+    public function updateQuantityWithStockCheck(int|string $userId, int $cartIdOrProductId, int $quantity, bool $byCartId = true): array {
         $db = $this->getDb();
         $userId = (int)$userId;
         $column = $byCartId ? 'c.id' : 'c.product_id';
 
         try {
             $stmt = $db->prepare(
-                "SELECT c.id, p.price
+                "SELECT c.id, c.product_id, p.name, p.price, p.stock
                  FROM " . self::TABLE . " c
                  INNER JOIN products p ON c.product_id = p.id
                  WHERE {$column} = :target_id AND c.user_id = :user_id
@@ -152,12 +180,31 @@ class Cart extends Model {
             ]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$row) {
-                return false;
+                return ['success' => false, 'error' => 'Item not found.'];
             }
 
             if ($quantity <= 0) {
                 $del = $db->prepare("DELETE FROM " . self::TABLE . " WHERE id = :id AND user_id = :user_id");
-                return $del->execute([':id' => (int)$row['id'], ':user_id' => $userId]);
+                $ok = $del->execute([':id' => (int)$row['id'], ':user_id' => $userId]);
+                return ['success' => $ok];
+            }
+
+            $stock = max(0, (int)($row['stock'] ?? 0));
+            $otherStmt = $db->prepare(
+                "SELECT COALESCE(SUM(quantity), 0) FROM " . self::TABLE . "
+                 WHERE user_id = :user_id AND product_id = :product_id AND id != :id"
+            );
+            $otherStmt->execute([
+                ':user_id'    => $userId,
+                ':product_id' => (int)$row['product_id'],
+                ':id'         => (int)$row['id'],
+            ]);
+            $otherQty = (int)$otherStmt->fetchColumn();
+            if (($otherQty + $quantity) > $stock) {
+                return [
+                    'success' => false,
+                    'error'   => "Only {$stock} {$row['name']} available in stock.",
+                ];
             }
 
             $subTotal = round((float)$row['price'] * $quantity, 2);
@@ -168,15 +215,16 @@ class Cart extends Model {
                      date_updated = CURRENT_TIMESTAMP
                  WHERE id = :id AND user_id = :user_id"
             );
-            return $upd->execute([
+            $ok = $upd->execute([
                 ':quantity'  => $quantity,
                 ':sub_total' => $subTotal,
                 ':id'        => (int)$row['id'],
                 ':user_id'   => $userId,
             ]);
+            return ['success' => $ok];
         } catch (\Exception $e) {
             error_log("Error updating cart for user {$userId}: " . $e->getMessage());
-            return false;
+            return ['success' => false, 'error' => 'Could not update cart item.'];
         }
     }
 
