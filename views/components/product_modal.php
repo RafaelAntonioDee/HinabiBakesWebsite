@@ -161,17 +161,24 @@
                         </div>
 
                         <button
+                            id="modal-add-to-cart-btn"
                             type="button"
                             @click="addToCart()"
-                            class="w-full bg-amber-800 hover:bg-amber-900 active:bg-amber-950 text-white font-bold py-3 px-4 rounded-xl shadow text-sm text-center transition duration-150 cursor-pointer flex items-center justify-center gap-2"
+                            :disabled="addingToCart || addedToCart"
+                            :class="(addingToCart || addedToCart) ? 'pointer-events-none opacity-60 cursor-not-allowed' : ''"
+                            class="w-full bg-amber-800 hover:bg-amber-900 active:bg-amber-950 text-white font-bold py-3 px-4 rounded-xl shadow text-sm text-center transition duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                         >
-                            <svg x-show="!addedToCart" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <svg x-show="!addedToCart && !addingToCart" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>
                             </svg>
-                            <svg x-show="addedToCart" x-cloak class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <svg x-show="addingToCart" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <svg x-show="addedToCart && !addingToCart" x-cloak class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
                             </svg>
-                            <span x-text="addedToCart ? 'Added to Cart!' : ('Add to Cart · ₱' + ((parseFloat(activeProduct ? activeProduct.price : 0) || 0) * (parseInt(orderQuantity, 10) || 1)).toFixed(2))"></span>
+                            <span x-text="addingToCart ? 'Adding to Cart...' : (addedToCart ? 'Added to Cart!' : ('Add to Cart · ₱' + ((parseFloat(activeProduct ? activeProduct.price : 0) || 0) * (parseInt(orderQuantity, 10) || 1)).toFixed(2)))"></span>
                         </button>
                     </div>
                 </div>
@@ -353,6 +360,7 @@
 
 <script>
 function productCatalog() {
+    let _modalAddLocked = false;
     return {
         activeProduct: null,
         userRating: 5,
@@ -361,6 +369,7 @@ function productCatalog() {
         orderQuantity: 1,
         orderNote: '',
         addedToCart: false,
+        addingToCart: false,
         loggedInUser: <?= json_encode($sessionUser) ?>,
         loggedInUserId: <?= json_encode($sessionUserId) ?>,
         isLoggedIn: <?= json_encode($isLoggedIn) ?>,
@@ -405,15 +414,12 @@ function productCatalog() {
             this.selectedRatingFilter = (this.selectedRatingFilter === star) ? null : star;
         },
 
-        addToCart() {
-            if (!this.activeProduct) return;
+        sendAddToCart(productId, quantity, note, onSuccess, onAlways) {
             if (!this.isLoggedIn) {
                 window.location.href = '<?= url('/login') ?>';
                 return;
             }
-            const qty = Math.max(1, Math.min(99, parseInt(this.orderQuantity, 10) || 1));
-            const note = (this.orderNote || '').trim();
-            const self = this;
+            const qty = Math.max(1, Math.min(99, parseInt(quantity, 10) || 1));
 
             $.ajax({
                 url: '<?= url('/cart/add') ?>',
@@ -425,19 +431,19 @@ function productCatalog() {
                     'Accept': 'application/json'
                 },
                 data: JSON.stringify({
-                    product_id: self.activeProduct.id,
+                    product_id: productId,
                     quantity: qty,
-                    customer_note: note
+                    customer_note: (note || '').trim()
                 })
             })
             .done(function(res) {
                 if (res && res.success) {
                     window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
-                    self.addedToCart = true;
-                    setTimeout(function() { self.addedToCart = false; }, 1500);
+                    if (typeof onSuccess === 'function') onSuccess(res);
                 } else if (res && res.requires_login) {
                     window.location.href = '<?= url('/login') ?>';
                 } else {
+                    if (typeof onAlways === 'function') onAlways(false);
                     alert((res && res.error) ? res.error : 'Could not add item to cart.');
                 }
             })
@@ -447,18 +453,51 @@ function productCatalog() {
                     window.location.href = '<?= url('/login') ?>';
                     return;
                 }
+                if (typeof onAlways === 'function') onAlways(false);
                 alert((json && json.error) ? json.error : 'Could not add item to cart.');
             });
+        },
+
+        quickAddToCart(productId, quantity, onSuccess, onAlways) {
+            this.sendAddToCart(productId, quantity, '', onSuccess, onAlways);
+        },
+
+        addToCart() {
+            if (!this.activeProduct || _modalAddLocked || this.addingToCart || this.addedToCart) return;
+            _modalAddLocked = true;
+            this.addingToCart = true;
+            const btn = document.getElementById('modal-add-to-cart-btn');
+            if (btn) btn.disabled = true;
+            const self = this;
+            this.sendAddToCart(
+                self.activeProduct.id,
+                self.orderQuantity,
+                self.orderNote,
+                function() {
+                    self.addedToCart = true;
+                    self.addingToCart = false;
+                    self.closeModal();
+                },
+                function() {
+                    _modalAddLocked = false;
+                    self.addingToCart = false;
+                    if (btn) btn.disabled = false;
+                }
+            );
         },
 
         openModal(productId) {
             const product = this.productsMap[productId] || null;
             if (!product) return;
+            _modalAddLocked = false;
+            const btn = document.getElementById('modal-add-to-cart-btn');
+            if (btn) btn.disabled = false;
             this.activeProduct = product;
             this.selectedRatingFilter = null;
             this.orderQuantity = 1;
             this.orderNote = '';
             this.addedToCart = false;
+            this.addingToCart = false;
             const summary = this.getSummary();
             if (summary && summary.user_review) {
                 this.userRating = summary.user_review.rating || 5;
@@ -474,6 +513,10 @@ function productCatalog() {
 
         closeModal() {
             this.activeProduct = null;
+            this.orderQuantity = 1;
+            this.orderNote = '';
+            this.addingToCart = false;
+            this.addedToCart = false;
             document.body.classList.remove('overflow-hidden');
         },
 

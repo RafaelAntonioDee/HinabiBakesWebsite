@@ -2,7 +2,7 @@
     $inquiryItem = trim($_GET['item'] ?? '');
     $initialMessage = old('message') ?: ($inquiryItem !== '' ? "Hello! I would like to inquire about ordering: {$inquiryItem}." : '');
 ?>
-<main class="max-w-5xl mx-auto px-4 py-12 flex-grow w-full">
+<main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full">
     <div class="text-center max-w-xl mx-auto mb-10 space-y-2">
         <h1 class="text-3xl md:text-4xl font-extrabold text-amber-950">Get In Touch</h1>
         <p class="text-gray-600 text-sm">Have a question, catering request, or custom cookie order? Send us a message below.</p>

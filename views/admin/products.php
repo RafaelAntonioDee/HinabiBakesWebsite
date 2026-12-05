@@ -65,9 +65,10 @@
                 <input type="checkbox" name="is_active" id="prod_is_active" value="1" checked class="rounded text-amber-800 focus:ring-amber-700">
                 Active / Published
             </label>
-            <label class="flex items-center gap-2 text-xs font-bold text-stone-700 cursor-pointer">
-                <input type="checkbox" name="availability" id="prod_availability" value="1" checked class="rounded text-amber-800 focus:ring-amber-700">
-                In Stock
+            <label class="flex items-center gap-2 text-xs font-bold text-stone-700">
+                <span>Stock:</span>
+                <input type="number" name="stock" id="prod_stock" min="0" value="0"
+                       class="w-24 text-xs px-2.5 py-1.5 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-700 bg-stone-50">
             </label>
         </div>
         <div class="flex justify-end gap-2 pt-2 border-t border-amber-50">
@@ -142,8 +143,9 @@
                                 <?php endif; ?>
                             </td>
                             <td class="px-5 py-3">
-                                <?php if (!empty($p['availability'])): ?>
-                                    <span class="bg-emerald-100 text-emerald-800 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full">In Stock</span>
+                                <?php $stockQty = (int)($p['stock'] ?? 0); ?>
+                                <?php if ($stockQty > 0): ?>
+                                    <span class="bg-emerald-100 text-emerald-800 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full">In Stock (<?= $stockQty ?>)</span>
                                 <?php else: ?>
                                     <span class="bg-rose-100 text-rose-700 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full">Sold Out</span>
                                 <?php endif; ?>
@@ -180,7 +182,7 @@ function editProduct(prod) {
     document.getElementById('prod_description').value = prod.description || '';
     document.getElementById('prod_allergens').value = prod.allergens || '';
     document.getElementById('prod_is_active').checked = Boolean(prod.is_active);
-    document.getElementById('prod_availability').checked = Boolean(prod.availability);
+    document.getElementById('prod_stock').value = Number(prod.stock ?? 0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 

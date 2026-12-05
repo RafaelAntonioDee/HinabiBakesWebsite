@@ -1,4 +1,4 @@
-<main class="max-w-4xl mx-auto px-4 py-12 flex-grow w-full" x-data="cartPage()">
+<main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full" x-data="cartPage()">
     <div class="text-center max-w-2xl mx-auto mb-10 space-y-2">
         <h1 class="text-3xl md:text-4xl font-extrabold text-amber-950">Your Cart</h1>
         <p class="text-gray-600 text-sm">Review your selected treats before placing your order.</p>
@@ -32,6 +32,9 @@
                                         <span class="text-xs uppercase tracking-wider font-semibold px-2 py-0.5 rounded mt-1 inline-block"
                                               :class="item.category_id == 2 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'"
                                               x-text="item.category_name"></span>
+                                        <p x-show="item.customer_note" x-cloak class="text-xs text-amber-800 mt-1 italic">
+                                            Item note: <span x-text="item.customer_note"></span>
+                                        </p>
                                     </div>
                                     <span class="text-amber-700 font-bold text-base whitespace-nowrap" x-text="'₱' + (parseFloat(item.price) * item.qty).toFixed(2)"></span>
                                 </div>
@@ -42,7 +45,13 @@
                                                 class="px-3 py-1.5 text-gray-600 hover:bg-amber-50 transition text-sm font-bold cursor-pointer">
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></svg>
                                         </button>
-                                        <span class="px-4 py-1.5 text-sm font-semibold text-gray-800 bg-white min-w-[2.5rem] text-center" x-text="item.qty"></span>
+                                        <input type="text"
+                                               inputmode="numeric"
+                                               :value="item.qty"
+                                               @input="$event.target.value = $event.target.value.replace(/\D/g, '')"
+                                               @change="setQty(index, $event.target.value, $event.target)"
+                                               aria-label="Quantity"
+                                               class="w-12 py-1.5 text-sm font-semibold text-gray-800 bg-white text-center border-x border-gray-200 focus:outline-none focus:bg-amber-50/40">
                                         <button type="button" @click="updateQty(index, 1)"
                                                 :disabled="item.qty >= 99"
                                                 class="px-3 py-1.5 text-gray-600 hover:bg-amber-50 transition text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">
@@ -78,7 +87,20 @@
                     </div>
                 </div>
 
-                <div class="mt-6 space-y-3">
+                <div class="mt-5 pt-4 border-t border-amber-100">
+                    <label for="cart-order-note" class="block text-xs font-bold uppercase tracking-wider text-amber-900 mb-1.5">
+                        Order Note <span class="text-[11px] font-normal normal-case text-gray-500">(Optional)</span>
+                    </label>
+                    <textarea id="cart-order-note"
+                              x-model="orderNote"
+                              @input="saveOrderNote()"
+                              rows="2"
+                              maxlength="300"
+                              placeholder="Special baking requests, gift message, allergies, etc. (separate from delivery address note)"
+                              class="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition resize-none"></textarea>
+                </div>
+
+                <div class="mt-5 space-y-3">
                     <a href="<?= url('/checkout') ?>" class="block w-full bg-amber-800 hover:bg-amber-900 text-white font-bold py-3 px-6 rounded-lg shadow transition duration-150 text-sm text-center">
                         Proceed to Checkout
                     </a>
@@ -107,6 +129,86 @@ function cartPage() {
 
     return {
         items: normalize(<?= json_encode($cart ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>),
+        orderNote: sessionStorage.getItem('hinabi_order_note') || '',
+        syncTimers: {},
+        pendingPrevQty: {},
+
+        saveOrderNote() {
+            sessionStorage.setItem('hinabi_order_note', this.orderNote || '');
+        },
+
+        emitCartUpdated() {
+            window.dispatchEvent(new CustomEvent('cart-updated', {
+                detail: {
+                    itemCount: this.totalItems(),
+                    subtotal: this.subtotal()
+                }
+            }));
+        },
+
+        scheduleSync(index, targetQty) {
+            const item = this.items[index];
+            if (!item) return;
+            const cartId = item.id;
+            if (typeof this.pendingPrevQty[cartId] === 'undefined') {
+                this.pendingPrevQty[cartId] = item.qty;
+            }
+
+            item.qty = targetQty;
+            item.quantity = targetQty;
+            item.sub_total = (parseFloat(item.price) * targetQty).toFixed(2);
+            this.emitCartUpdated();
+
+            if (this.syncTimers[cartId]) {
+                clearTimeout(this.syncTimers[cartId]);
+            }
+
+            this.syncTimers[cartId] = setTimeout(() => {
+                delete this.syncTimers[cartId];
+                const rollbackQty = this.pendingPrevQty[cartId];
+                delete this.pendingPrevQty[cartId];
+
+                $.ajax({
+                    url: '<?= url('/cart/update') ?>',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                    data: JSON.stringify({ cart_id: cartId, quantity: targetQty })
+                }).done((res) => {
+                    if (res && res.success) {
+                        if (!this.syncTimers[cartId]) {
+                            this.items = normalize(res.items);
+                            window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
+                        }
+                    } else {
+                        const target = this.items.find(i => i.id === cartId);
+                        if (target && typeof rollbackQty !== 'undefined') {
+                            target.qty = rollbackQty;
+                            target.quantity = rollbackQty;
+                            this.emitCartUpdated();
+                        }
+                    }
+                }).fail(() => {
+                    const target = this.items.find(i => i.id === cartId);
+                    if (target && typeof rollbackQty !== 'undefined') {
+                        target.qty = rollbackQty;
+                        target.quantity = rollbackQty;
+                        this.emitCartUpdated();
+                    }
+                });
+            }, 250);
+        },
+
+        setQty(index, rawValue, inputEl) {
+            const item = this.items[index];
+            if (!item) return;
+            const parsed = parseInt(rawValue, 10);
+            const clamped = isNaN(parsed) ? 1 : Math.max(1, Math.min(99, parsed));
+            if (inputEl) inputEl.value = clamped;
+            if (clamped === item.qty) return;
+            this.scheduleSync(index, clamped);
+        },
 
         updateQty(index, delta) {
             const item = this.items[index];
@@ -117,19 +219,8 @@ function cartPage() {
                 return;
             }
             const clamped = Math.min(99, newQty);
-            $.ajax({
-                url: '<?= url('/cart/update') ?>',
-                method: 'POST',
-                contentType: 'application/json',
-                dataType: 'json',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
-                data: JSON.stringify({ cart_id: item.id, quantity: clamped })
-            }).done((res) => {
-                if (res && res.success) {
-                    this.items = normalize(res.items);
-                    window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
-                }
-            });
+            if (clamped === item.qty) return;
+            this.scheduleSync(index, clamped);
         },
 
         removeItem(index) {

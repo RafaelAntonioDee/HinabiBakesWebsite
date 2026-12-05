@@ -34,7 +34,7 @@ class Order extends Model {
         foreach ($items as $productId => $qty) {
             $product = $products[(int)$productId] ?? null;
             if ($product === null || empty($product['is_active'])
-                || (array_key_exists('availability', $product) && empty($product['availability']))) {
+                || (array_key_exists('stock', $product) && (int)$product['stock'] <= 0)) {
                 $name = $product['name'] ?? 'An item in your cart';
                 return ['success' => false, 'message' => "{$name} is no longer available. Please update your cart."];
             }

@@ -73,7 +73,7 @@
     }
     $tabGroups = array_map(fn($t) => $t['ids'], $tabs);
 ?>
-<main class="max-w-4xl mx-auto px-4 py-12 flex-grow"
+<main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full"
       x-data="{ tab: 'all', groups: <?= e(json_encode($tabGroups)) ?>, counts: <?= e(json_encode($tabCounts)) ?> }">
 
     <div class="text-center max-w-2xl mx-auto mb-8 space-y-2">

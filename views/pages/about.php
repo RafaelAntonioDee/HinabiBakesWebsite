@@ -1,4 +1,4 @@
-<main class="max-w-6xl mx-auto px-4 py-12 flex-grow w-full">
+<main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full">
     <!-- Hero Header -->
     <section class="relative overflow-hidden bg-gradient-to-br from-amber-950 via-amber-900 to-amber-800 text-amber-50 rounded-2xl shadow-lg px-6 py-7 md:px-10 md:py-9 mb-10">
         <div class="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-amber-500/10 blur-2xl pointer-events-none"></div>

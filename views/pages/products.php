@@ -100,8 +100,8 @@
                 $catName = $item['category_name'] ?? ($catId == 2 ? 'Mini Cakes' : 'Cookies');
                 $itemId = (int)($item['id'] ?? 0);
                 $reviewData = $reviewsData[$itemId] ?? [];
-                // Stock flag for the cart controls (treated as available when the column is not selected)
-                $isAvailable = !isset($item['availability']) || !empty($item['availability']);
+                // Stock flag for the cart controls (available when stock > 0)
+                $isAvailable = !isset($item['stock']) || (int)$item['stock'] > 0;
             ?>
             <div 
                 class="product-item category-<?= e($catId) ?> bg-white rounded-xl shadow-md overflow-hidden border border-amber-100 flex flex-col transition-all duration-200 hover:shadow-xl hover:-translate-y-1 cursor-pointer group" 
@@ -178,64 +178,94 @@
                             </svg>
                         </span>
                     </div>
+                </div>
 
-                    <!-- Quantity stepper and add-to-cart (clicks do not open the details modal) -->
-                    <div class="mt-3 flex items-center justify-between"
-                         x-data="{
-                             qty: 1, min: 1, max: 99, added: false,
-                             add() {
-                                 this.$dispatch('cart:add', { productId: <?= $itemId ?>, quantity: this.qty });
-                                 this.added = true;
-                                 setTimeout(() => { this.added = false; }, 1500);
-                             }
-                         }"
-                         @click.stop
-                         @keydown.stop>
+                <!-- Separate Card Footer: Quantity stepper and add-to-cart (clicks do not open the details modal) -->
+                <div class="px-6 py-3.5 bg-amber-50/50 border-t border-amber-100 flex items-center justify-between gap-2"
+                     x-data="{
+                         qty: 1, min: 1, max: 99, added: false, adding: false,
+                         unitPrice: <?= json_encode((float)($item['price'] ?? 0)) ?>,
+                         clampQty() {
+                             const parsed = parseInt(this.qty, 10);
+                             this.qty = isNaN(parsed) ? this.min : Math.max(this.min, Math.min(this.max, parsed));
+                         },
+                         lineTotalFormatted() {
+                             const q = Math.max(this.min, Math.min(this.max, parseInt(this.qty, 10) || this.min));
+                             return '₱' + (this.unitPrice * q).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                         },
+                         add() {
+                             if (this.adding) return;
+                             this.clampQty();
+                             this.adding = true;
+                             quickAddToCart(
+                                 <?= $itemId ?>,
+                                 this.qty,
+                                 () => {
+                                     this.adding = false;
+                                     this.added = true;
+                                     setTimeout(() => { this.added = false; }, 1500);
+                                 },
+                                 () => {
+                                     this.adding = false;
+                                 }
+                             );
+                         }
+                     }"
+                     @click.stop
+                     @keydown.stop>
 
-                        <?php if ($isAvailable): ?>
-                            <!-- Quantity stepper -->
-                            <div class="inline-flex items-center border border-amber-200 rounded-lg overflow-hidden bg-white">
-                                <button type="button"
-                                        @click="qty = Math.max(min, qty - 1)"
-                                        :disabled="qty <= min"
-                                        aria-label="Decrease quantity of <?= e($item['name']) ?>"
-                                        class="w-8 h-8 flex items-center justify-center text-amber-800 hover:bg-amber-50 disabled:text-gray-300 disabled:hover:bg-white disabled:cursor-not-allowed transition cursor-pointer">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15"/>
-                                    </svg>
-                                </button>
-                                <span class="w-9 text-center text-sm font-semibold text-amber-950 select-none" x-text="qty" aria-live="polite"></span>
-                                <button type="button"
-                                        @click="qty = Math.min(max, qty + 1)"
-                                        :disabled="qty >= max"
-                                        aria-label="Increase quantity of <?= e($item['name']) ?>"
-                                        class="w-8 h-8 flex items-center justify-center text-amber-800 hover:bg-amber-50 disabled:text-gray-300 disabled:hover:bg-white disabled:cursor-not-allowed transition cursor-pointer">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
-                                    </svg>
-                                </button>
-                            </div>
-
-                            <!-- Add to cart button -->
+                    <?php if ($isAvailable): ?>
+                        <!-- Quantity stepper -->
+                        <div class="inline-flex items-center border border-amber-200 rounded-lg overflow-hidden bg-white">
                             <button type="button"
-                                    @click="add()"
-                                    data-add-to-cart
-                                    data-product-id="<?= $itemId ?>"
-                                    aria-label="Add <?= e($item['name']) ?> to cart"
-                                    class="w-9 h-9 flex items-center justify-center text-white rounded-lg shadow transition duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-800 focus:ring-offset-1"
-                                    :class="added ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-800 hover:bg-amber-900'">
-                                <svg x-show="!added" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>
-                                </svg>
-                                <svg x-show="added" style="display: none;" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+                                    @click="qty = Math.max(min, (parseInt(qty, 10) || min) - 1)"
+                                    :disabled="(parseInt(qty, 10) || min) <= min"
+                                    aria-label="Decrease quantity of <?= e($item['name']) ?>"
+                                    class="w-8 h-8 flex items-center justify-center text-amber-800 hover:bg-amber-50 disabled:text-gray-300 disabled:hover:bg-white disabled:cursor-not-allowed transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15"/>
                                 </svg>
                             </button>
-                        <?php else: ?>
-                            <!-- Sold out state -->
-                            <span class="bg-rose-100 text-rose-700 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full">Sold Out</span>
-                        <?php endif; ?>
-                    </div>
+                            <input type="text"
+                                   inputmode="numeric"
+                                   x-model="qty"
+                                   @input="qty = String(qty).replace(/\D/g, '')"
+                                   @change="clampQty()"
+                                   @blur="clampQty()"
+                                   aria-label="Quantity of <?= e($item['name']) ?>"
+                                   class="w-10 h-8 text-center text-sm font-semibold text-amber-950 border-x border-amber-100 bg-white focus:outline-none focus:bg-amber-50/40">
+                            <button type="button"
+                                    @click="qty = Math.min(max, (parseInt(qty, 10) || min) + 1)"
+                                    :disabled="(parseInt(qty, 10) || min) >= max"
+                                    aria-label="Increase quantity of <?= e($item['name']) ?>"
+                                    class="w-8 h-8 flex items-center justify-center text-amber-800 hover:bg-amber-50 disabled:text-gray-300 disabled:hover:bg-white disabled:cursor-not-allowed transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Add to cart button with total price -->
+                        <button type="button"
+                                @click="add()"
+                                :disabled="adding"
+                                data-add-to-cart
+                                data-product-id="<?= $itemId ?>"
+                                aria-label="Add <?= e($item['name']) ?> to cart"
+                                class="h-9 px-3 inline-flex items-center justify-center gap-1.5 text-white text-xs font-semibold whitespace-nowrap rounded-lg shadow transition duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-800 focus:ring-offset-1"
+                                :class="added ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-800 hover:bg-amber-900'">
+                            <svg x-show="!added" class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>
+                            </svg>
+                            <svg x-show="added" style="display: none;" class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+                            </svg>
+                            <span x-text="added ? 'Added!' : lineTotalFormatted()"></span>
+                        </button>
+                    <?php else: ?>
+                        <!-- Sold out state -->
+                        <span class="bg-rose-100 text-rose-700 text-[10px] uppercase font-bold px-2.5 py-1 rounded-full">Sold Out</span>
+                    <?php endif; ?>
                 </div>
             </div>
         <?php endforeach; ?>

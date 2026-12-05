@@ -1,4 +1,6 @@
-<main class="max-w-5xl mx-auto px-4 py-12 flex-grow w-full" x-data="checkoutPage()">
+<main class="max-w-5xl mx-auto px-4 py-12 flex-grow w-full"
+      x-data="checkoutPage()"
+      @delivery-location-saved.window="onAddressSaved($event.detail)">
     <div class="text-center max-w-2xl mx-auto mb-10 space-y-2">
         <h1 class="text-3xl md:text-4xl font-extrabold text-amber-950">Checkout</h1>
         <p class="text-gray-600 text-sm">Complete your order details to place your bakery order.</p>
@@ -34,54 +36,97 @@
                         Delivery Information
                     </h2>
 
-                    <form id="checkout-form" @submit.prevent="submitOrder($event)" action="<?= url('/checkout') ?>" method="POST" class="space-y-4">
+                    <form id="checkout-form" @submit.prevent="submitOrder($event)" action="<?= url('/checkout') ?>" method="POST" class="space-y-5">
 
                         <div data-ajax-alert class="hidden"></div>
 
-                        <div class="grid sm:grid-cols-2 gap-4">
-                            <div>
-                                <label for="recipient_name" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Recipient Name</label>
-                                <input type="text" id="recipient_name" name="recipient_name" required
-                                       value="<?= e($addresses[0]['recipient_name'] ?? $user['full_name'] ?? '') ?>"
-                                       class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
+                        <input type="hidden" name="address_id" :value="selectedAddressId || ''">
+
+                        <!-- Saved Delivery Addresses (Pin / Add / Edit via Map Modal) -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <label class="block text-xs font-semibold text-gray-500 uppercase">
+                                    Delivery Address (<span x-text="addresses.length"></span> / 3)
+                                </label>
+                                <button type="button"
+                                        x-show="addresses.length > 0 && addresses.length < 3"
+                                        x-cloak
+                                        @click="openDeliveryAddressModal()"
+                                        class="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 hover:text-amber-950 bg-amber-100 hover:bg-amber-200/80 px-3 py-1.5 rounded-lg transition cursor-pointer">
+                                    <span>+ Pin / Add Address</span>
+                                </button>
                             </div>
-                            <div>
-                                <label for="phone_number" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Phone Number</label>
-                                <input type="tel" id="phone_number" name="phone_number" required placeholder="09XX XXX XXXX"
-                                       value="<?= e($user['phone_number'] ?? '') ?>"
-                                       class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
-                            </div>
+
+                            <template x-if="addresses.length > 0">
+                                <div class="space-y-2.5">
+                                    <template x-for="addr in addresses" :key="addr.id">
+                                        <div @click="selectedAddressId = addr.id"
+                                             class="p-4 rounded-xl border text-sm transition cursor-pointer"
+                                             :class="Number(selectedAddressId) === Number(addr.id) ? 'bg-amber-50/90 border-amber-500 ring-2 ring-amber-500/30' : 'bg-stone-50/60 border-gray-200 hover:border-amber-300'">
+                                            <div class="flex items-start justify-between gap-3">
+                                                <div class="flex items-start gap-3 min-w-0 flex-1">
+                                                    <input type="radio"
+                                                           name="selected_address_radio"
+                                                           :value="addr.id"
+                                                           :checked="Number(selectedAddressId) === Number(addr.id)"
+                                                           @change="selectedAddressId = addr.id"
+                                                           class="mt-1 accent-amber-800 flex-shrink-0">
+                                                    <div class="min-w-0 flex-1">
+                                                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                                                            <span class="font-semibold text-amber-950" x-text="addr.recipient_name || '<?= e($user['full_name'] ?? '') ?>'"></span>
+                                                            <span x-show="addr.is_default"
+                                                                  class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-800 text-white">
+                                                                Default
+                                                            </span>
+                                                        </div>
+                                                        <p class="text-amber-950 font-medium"
+                                                           x-text="[addr.street_address, addr.barangay, addr.city].filter(Boolean).join(', ') + (addr.postal_code ? ' ' + addr.postal_code : '')"></p>
+                                                        <p x-show="addr.delivery_notes"
+                                                           class="text-xs text-gray-600 mt-1 italic">
+                                                            Address Delivery Note: <span x-text="addr.delivery_notes"></span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <button type="button"
+                                                        @click.stop="openDeliveryAddressModal(addr)"
+                                                        class="text-xs font-semibold text-amber-800 hover:text-amber-950 underline flex-shrink-0 cursor-pointer">
+                                                    Edit / Pin
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <template x-if="addresses.length === 0">
+                                <div class="p-5 bg-amber-50/40 rounded-xl border border-dashed border-amber-200 text-center">
+                                    <p class="text-sm text-gray-500 italic mb-3">No delivery address saved yet.</p>
+                                    <button type="button"
+                                            @click="openDeliveryAddressModal()"
+                                            class="inline-flex items-center gap-2 px-4 py-2 bg-amber-900 hover:bg-amber-950 text-white rounded-xl text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer">
+                                        <svg class="w-4 h-4 text-amber-300" fill="currentColor" viewBox="0 0 24 24">
+                                            <path fill-rule="evenodd" d="M11.54 22.351l.07.04.028.016a.76.76 0 00.723 0l.028-.015.071-.041a16.975 16.975 0 001.144-.742 19.58 19.58 0 002.683-2.282c1.944-1.99 3.963-4.98 3.963-8.827a8.25 8.25 0 00-16.5 0c0 3.846 2.02 6.837 3.963 8.827a19.58 19.58 0 002.682 2.282 16.975 16.975 0 001.145.742zM12 13.5a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/>
+                                        </svg>
+                                        <span>Pin &amp; Add Delivery Address</span>
+                                    </button>
+                                </div>
+                            </template>
                         </div>
 
-                        <?php if (!empty($addresses)): ?>
-                            <input type="hidden" name="address_id" value="<?= (int)$addresses[0]['id'] ?>">
-                        <?php endif; ?>
-
                         <div>
-                            <label for="street_address" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Street Address</label>
-                            <input type="text" id="street_address" name="street_address" required placeholder="House/Unit No., Street Name"
-                                   value="<?= e($addresses[0]['street_address'] ?? '') ?>"
+                            <label for="phone_number" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Contact Phone Number</label>
+                            <input type="tel" id="phone_number" name="phone_number" required placeholder="09XX XXX XXXX"
+                                   value="<?= e($user['phone_number'] ?? '') ?>"
                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
                         </div>
 
-                        <div class="grid sm:grid-cols-2 gap-4">
-                            <div>
-                                <label for="barangay" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Barangay</label>
-                                <input type="text" id="barangay" name="barangay" required placeholder="Barangay Name"
-                                       value="<?= e($addresses[0]['barangay'] ?? '') ?>"
-                                       class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
-                            </div>
-                            <div>
-                                <label for="city" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">City / Municipality</label>
-                                <input type="text" id="city" name="city" required placeholder="City or Municipality"
-                                       value="<?= e($addresses[0]['city'] ?? '') ?>"
-                                       class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
-                            </div>
-                        </div>
-
                         <div>
-                            <label for="notes" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Order Notes (Optional)</label>
-                            <textarea id="notes" name="notes" rows="3" placeholder="Special requests, delivery instructions, etc."
+                            <label for="notes" class="block text-xs font-semibold text-gray-500 uppercase mb-1.5">Order Note (Optional)</label>
+                            <textarea id="notes" name="notes" rows="3"
+                                      x-model="orderNote"
+                                      @input="saveOrderNote()"
+                                      maxlength="300"
+                                      placeholder="Special baking requests, gift message, allergies, etc. (separate from address delivery note)"
                                       class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition resize-none"></textarea>
                         </div>
 
@@ -147,10 +192,16 @@
                                 <div class="flex-grow min-w-0">
                                     <p class="text-sm font-semibold text-gray-800 truncate" x-text="item.name"></p>
                                     <p class="text-xs text-gray-500">Qty: <span x-text="item.qty"></span></p>
+                                    <p x-show="item.customer_note" class="text-[11px] text-amber-800 italic truncate" x-text="'Note: ' + item.customer_note"></p>
                                 </div>
                                 <span class="text-sm font-bold text-amber-700 whitespace-nowrap" x-text="'₱' + (parseFloat(item.price) * item.qty).toFixed(2)"></span>
                             </div>
                         </template>
+                    </div>
+
+                    <div x-show="orderNote.trim() !== ''" x-cloak class="mb-4 p-3 rounded-lg bg-amber-50/70 border border-amber-200/80 text-xs">
+                        <span class="font-bold uppercase tracking-wider text-amber-900 block mb-0.5">Order Note</span>
+                        <p class="text-gray-700 whitespace-pre-line" x-text="orderNote"></p>
                     </div>
 
                     <div class="space-y-3 text-sm border-t border-amber-100 pt-4">
@@ -227,9 +278,13 @@
                     <span>Payment</span>
                     <span class="font-semibold text-gray-800" x-text="confirmPayment"></span>
                 </div>
+                <div class="text-xs text-gray-600 mt-2 pt-2 border-t border-amber-200/70" x-show="confirmOrderNote">
+                    <span class="font-semibold text-amber-950">Order Note:</span>
+                    <span class="italic" x-text="confirmOrderNote"></span>
+                </div>
                 <div class="border-t border-amber-200 mt-2 pt-2 flex justify-between">
                     <span class="font-bold text-amber-950 text-sm">Total Paid</span>
-                    <span class="font-bold text-amber-800 text-base" x-text="'$' + confirmTotal"></span>
+                    <span class="font-bold text-amber-800 text-base" x-text="'₱' + confirmTotal"></span>
                 </div>
             </div>
 
@@ -246,18 +301,25 @@
             </div>
         </div>
     </div>
+    <!-- Shared Pinning Address Modal Component -->
+    <?php require_once dirname(__DIR__) . '/components/address_modal.php'; ?>
 </main>
 
 <script>
 function checkoutPage() {
     const rawItems = <?= json_encode($cart ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const rawAddresses = <?= json_encode($addresses ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     const items = (rawItems || []).map(item => ({
         ...item,
         qty: Math.max(1, parseInt(item.quantity ?? item.qty, 10) || 1)
     }));
+    const defaultAddr = (rawAddresses || []).find(a => a.is_default) || (rawAddresses || [])[0] || null;
 
     return {
         items,
+        addresses: rawAddresses || [],
+        selectedAddressId: defaultAddr ? defaultAddr.id : null,
+        orderNote: sessionStorage.getItem('hinabi_order_note') || '',
         paymentMethod: 'cod',
         submitting: false,
         orderConfirmed: false,
@@ -266,7 +328,26 @@ function checkoutPage() {
         confirmTotal: '0.00',
         confirmItemCount: 0,
         confirmPayment: '',
+        confirmOrderNote: '',
         confirmRedirect: '<?= url('/') ?>',
+
+        saveOrderNote() {
+            sessionStorage.setItem('hinabi_order_note', this.orderNote || '');
+        },
+
+        onAddressSaved(savedAddr) {
+            if (!savedAddr || !savedAddr.id) return;
+            const idx = this.addresses.findIndex(a => Number(a.id) === Number(savedAddr.id));
+            if (savedAddr.is_default) {
+                this.addresses = this.addresses.map(a => ({ ...a, is_default: false }));
+            }
+            if (idx >= 0) {
+                this.addresses.splice(idx, 1, savedAddr);
+            } else {
+                this.addresses.push(savedAddr);
+            }
+            this.selectedAddressId = savedAddr.id;
+        },
 
         subtotal() {
             return this.items.reduce((sum, item) => sum + (parseFloat(item.price) * item.qty), 0);
@@ -299,6 +380,11 @@ function checkoutPage() {
             const alertBox = form.querySelector('[data-ajax-alert]');
 
            
+            if (!this.selectedAddressId) {
+                this.showError(alertBox, 'Please pin and select a delivery address first.');
+                return;
+            }
+
             if (!form.reportValidity()) {
                 return;
             }
@@ -326,6 +412,7 @@ function checkoutPage() {
                 success: (res) => {
                     if (res.success) {
                         localStorage.removeItem('hinabi_cart');
+                        sessionStorage.removeItem('hinabi_order_note');
                         window.dispatchEvent(new CustomEvent('cart-updated', { detail: { itemCount: 0, subtotal: 0 } }));
 
                         this.confirmMessage = res.message || 'Your order has been placed successfully. We will start preparing your treats right away.';
@@ -333,6 +420,7 @@ function checkoutPage() {
                         this.confirmTotal = res.total || savedTotal;
                         this.confirmItemCount = savedCount;
                         this.confirmPayment = savedPayment;
+                        this.confirmOrderNote = (this.orderNote || '').trim();
                         this.confirmRedirect = res.redirect || '<?= url('/') ?>';
                         this.orderConfirmed = true;
                         document.body.classList.add('overflow-hidden');

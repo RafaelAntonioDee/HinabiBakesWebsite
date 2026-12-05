@@ -50,7 +50,7 @@
         </div>
     <?php else: ?>
         <?php foreach ($products as $item): ?>
-            <?php $isAvailable = !empty($item['availability']) && !empty($item['is_active']); ?>
+            <?php $isAvailable = ((int)($item['stock'] ?? 0) > 0) && !empty($item['is_active']); ?>
             <div class="bg-white rounded-2xl shadow-sm border <?= $isAvailable ? 'border-amber-100' : 'border-rose-300' ?> overflow-hidden flex flex-col justify-between hover:shadow-md transition">
                 <div>
                     <!-- Product Image -->
@@ -105,7 +105,7 @@ $(document).ready(function() {
     $(document).on('ajax:success', '.baker-toggle-stock-form', function(e, res) {
         if (!res) return;
         const $btn = $(this).find('button[type="submit"]');
-        if (res.availability) {
+        if (res.is_available) {
             $btn
                 .removeClass('bg-emerald-600 hover:bg-emerald-700 text-white shadow')
                 .addClass('bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-300')

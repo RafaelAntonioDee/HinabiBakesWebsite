@@ -322,7 +322,7 @@ class AdminController extends Controller {
         $price = (float)($_POST['price'] ?? 0.00);
         $imageUrl = trim($_POST['image_url'] ?? '');
         $isActive = isset($_POST['is_active']) ? 1 : 0;
-        $availability = isset($_POST['availability']) ? 1 : 0;
+        $stock = max(0, (int)($_POST['stock'] ?? 0));
 
         $errors = [];
         if ($name === '') {
@@ -349,7 +349,7 @@ class AdminController extends Controller {
             'price'        => $price,
             'image_url'    => $imageUrl,
             'is_active'    => $isActive,
-            'availability' => $availability,
+            'stock'        => $stock,
         ];
 
         if ($id > 0) {

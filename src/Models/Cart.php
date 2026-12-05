@@ -24,7 +24,7 @@ class Cart extends Model {
                        p.price,
                        p.image_url,
                        p.is_active,
-                       p.availability,
+                       p.stock,
                        COALESCE(TRIM(pc.category_name), 'Cookies') AS category_name
                 FROM " . self::TABLE . " c
                 INNER JOIN products p ON c.product_id = p.id
@@ -55,14 +55,14 @@ class Cart extends Model {
         $noteParam = ($note === '') ? null : $note;
 
         try {
-            $prodStmt = $db->prepare("SELECT id, name, price, is_active, availability FROM products WHERE id = :id LIMIT 1");
+            $prodStmt = $db->prepare("SELECT id, name, price, is_active, stock FROM products WHERE id = :id LIMIT 1");
             $prodStmt->execute([':id' => $productId]);
             $product = $prodStmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$product || empty($product['is_active'])) {
                 return ['success' => false, 'error' => 'Product not found.'];
             }
-            if (empty($product['availability'])) {
+            if ((int)($product['stock'] ?? 0) <= 0) {
                 return ['success' => false, 'error' => 'This item is currently sold out.'];
             }
 

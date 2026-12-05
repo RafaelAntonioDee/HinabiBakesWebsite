@@ -28,7 +28,7 @@ class BakerController extends Controller {
         $products = $this->productModel->allForManagement();
 
         // Calculate out-of-stock items
-        $outOfStockCount = count(array_filter($products, fn($p) => empty($p['availability']) || empty($p['is_active'])));
+        $outOfStockCount = count(array_filter($products, fn($p) => ((int)($p['stock'] ?? 0) <= 0) || empty($p['is_active'])));
 
         $this->view('baker/dashboard', [
             'pageTitle'       => 'Baker Kitchen Dashboard - Hinabi Bakes',
@@ -156,14 +156,16 @@ class BakerController extends Controller {
 
         $toggled = $this->productModel->toggleAvailability($productId);
         if ($toggled) {
-            $newAvailability = empty($product['availability']);
+            $isAvailable = ((int)($product['stock'] ?? 0) <= 0);
+            $newStock = $isAvailable ? 1 : 0;
             $msg = "Updated stock status for '" . $product['name'] . "'!";
             if ($this->isAjax()) {
                 $this->json([
                     'success'      => true,
                     'message'      => $msg,
                     'product_id'   => $productId,
-                    'availability' => $newAvailability,
+                    'stock'        => $newStock,
+                    'is_available' => $isAvailable,
                 ]);
             }
             flash('success', "Updated stock status for '" . htmlspecialchars($product['name']) . "'!");

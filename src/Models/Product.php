@@ -20,7 +20,7 @@ class Product extends Model {
             'price' => 3.50,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=600&q=80',
         ],
         [
@@ -33,7 +33,7 @@ class Product extends Model {
             'price' => 4.50,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://images.unsplash.com/photo-1618923850107-d1a234d7a73a?auto=format&fit=crop&w=600&q=80',
         ],
         [
@@ -46,7 +46,7 @@ class Product extends Model {
             'price' => 3.75,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://images.unsplash.com/photo-1582623201359-74e936ed48c4?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTB8fGNob2NvbGF0ZSUyMGNvb2tpZXxlbnwwfHwwfHx8MA%3D%3D',
         ],
         [
@@ -59,7 +59,7 @@ class Product extends Model {
             'price' => 3.25,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://www.eatingwell.com/thmb/rzJMZGIDf6XKf3-V24fqTXBu_u0=/1500x0/filters:no_upscale():max_bytes(150000):strip_icc()/45684841-d040ba276fd24b599d44ebfb0b8a7696.jpg',
         ],
         [
@@ -72,7 +72,7 @@ class Product extends Model {
             'price' => 3.25,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSJO6ZZfrgYicBFkKN49OQnKUwpcmO-IQXpeWdcIaFZXjTI82zy3Wz4uuP&s=10',
         ],
         [
@@ -85,7 +85,7 @@ class Product extends Model {
             'price' => 4.75,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTohyTO2mWs-38YpkrLoaMUTs9D9fhbdO-BzgYrq0gKJL2Yc8tfracMyfg&s=10',
         ],
         [
@@ -98,7 +98,7 @@ class Product extends Model {
             'price' => 4.85,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSHR4JCHe1wdiz2dkRR9UL5eg5WJc0yyDKgUyiRE1XNdpo7r_HCb8Y6WOc&s=10',
         ],
         [
@@ -111,7 +111,7 @@ class Product extends Model {
             'price' => 4.95,
             'unit' => 'each',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://www.sixsistersstuff.com/wp-content/uploads/2022/09/Cookies-and-Cream-Cookies-1.jpg',
         ],
         [
@@ -124,7 +124,7 @@ class Product extends Model {
             'price' => 38.00,
             'unit' => 'box',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTiyOsTmfitGQVDKmFqahJr4Z6YD13UIfR5HQgtcZ0MQlt5mU-1Qmyh6899&s=10',
         ],
         [
@@ -137,7 +137,7 @@ class Product extends Model {
             'price' => 45.00,
             'unit' => 'box',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSkhfi9AbibQvPt7o1ClEjHEIL8DT-x9RhH3BXGBguFoAOa66q_WebjUCAh&s=10',
         ],
         [
@@ -150,7 +150,7 @@ class Product extends Model {
             'price' => 34.00,
             'unit' => 'tin',
             'is_active' => true,
-            'availability' => true,
+            'stock' => 20,
             'image_url' => 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQtDZuxHEMVWp5XTIA4jYwAnWNlvilGEWE04Zd431BNAIO-vFm_YbGkw4U&s=10',
         ],
     ];
@@ -247,7 +247,7 @@ class Product extends Model {
     }
 
     /**
-     * Toggle product availability (In Stock / Sold Out)
+     * Toggle product stock status (In Stock / Sold Out)
      */
     public function toggleAvailability(int $id): bool {
         if ($this->db !== null) {
@@ -255,13 +255,12 @@ class Product extends Model {
                 $product = $this->findById($id);
                 if (!$product) return false;
 
-                // Toggle availability (default to is_active if column doesn't exist)
-                $current = !empty($product['availability']);
-                $newVal = !$current;
+                $current = ((int)($product['stock'] ?? 0) > 0);
+                $newStock = $current ? 0 : 1;
 
-                $stmt = $this->db->prepare("UPDATE products SET availability = :avail WHERE id = :id");
+                $stmt = $this->db->prepare("UPDATE products SET stock = :stock WHERE id = :id");
                 return $stmt->execute([
-                    ':avail' => $newVal ? 1 : 0,
+                    ':stock' => $newStock,
                     ':id'    => $id,
                 ]);
             } catch (PDOException $e) {
@@ -283,18 +282,18 @@ class Product extends Model {
     public function createProduct(array $data): bool {
         if ($this->db === null) return false;
         try {
-            $sql = "INSERT INTO products (name, description, allergens, category_id, price, image_url, is_active, availability, created_at) 
-                    VALUES (:name, :description, :allergens, :category_id, :price, :image_url, :is_active, :availability, CURRENT_TIMESTAMP)";
+            $sql = "INSERT INTO products (name, description, allergens, category_id, price, image_url, is_active, stock, created_at) 
+                    VALUES (:name, :description, :allergens, :category_id, :price, :image_url, :is_active, :stock, CURRENT_TIMESTAMP)";
             $stmt = $this->db->prepare($sql);
             return $stmt->execute([
-                ':name'         => $data['name'],
-                ':description'  => $data['description'] ?? '',
-                ':allergens'    => $data['allergens'] ?? '',
-                ':category_id'  => $data['category_id'] ?? 1,
-                ':price'        => $data['price'] ?? 0.00,
-                ':image_url'    => $data['image_url'] ?? '',
-                ':is_active'    => isset($data['is_active']) ? (int)$data['is_active'] : 1,
-                ':availability' => isset($data['availability']) ? (int)$data['availability'] : 1,
+                ':name'        => $data['name'],
+                ':description' => $data['description'] ?? '',
+                ':allergens'   => $data['allergens'] ?? '',
+                ':category_id' => $data['category_id'] ?? 1,
+                ':price'       => $data['price'] ?? 0.00,
+                ':image_url'   => $data['image_url'] ?? '',
+                ':is_active'   => isset($data['is_active']) ? (int)$data['is_active'] : 1,
+                ':stock'       => max(0, (int)($data['stock'] ?? 0)),
             ]);
         } catch (PDOException $e) {
             return false;
@@ -315,19 +314,19 @@ class Product extends Model {
                         price = :price, 
                         image_url = :image_url, 
                         is_active = :is_active, 
-                        availability = :availability 
+                        stock = :stock 
                     WHERE id = :id";
             $stmt = $this->db->prepare($sql);
             return $stmt->execute([
-                ':name'         => $data['name'],
-                ':description'  => $data['description'] ?? '',
-                ':allergens'    => $data['allergens'] ?? '',
-                ':category_id'  => $data['category_id'] ?? 1,
-                ':price'        => $data['price'] ?? 0.00,
-                ':image_url'    => $data['image_url'] ?? '',
-                ':is_active'    => isset($data['is_active']) ? (int)$data['is_active'] : 1,
-                ':availability' => isset($data['availability']) ? (int)$data['availability'] : 1,
-                ':id'           => $id,
+                ':name'        => $data['name'],
+                ':description' => $data['description'] ?? '',
+                ':allergens'   => $data['allergens'] ?? '',
+                ':category_id' => $data['category_id'] ?? 1,
+                ':price'       => $data['price'] ?? 0.00,
+                ':image_url'   => $data['image_url'] ?? '',
+                ':is_active'   => isset($data['is_active']) ? (int)$data['is_active'] : 1,
+                ':stock'       => max(0, (int)($data['stock'] ?? 0)),
+                ':id'          => $id,
             ]);
         } catch (PDOException $e) {
             return false;
