@@ -35,9 +35,9 @@ $_isLoggedIn  = \App\Core\Session::check();
                 <!-- Brand Logo -->
                 <a href="<?= url('/') ?>" class="text-xl sm:text-2xl font-bold text-amber-900 flex items-center space-x-2 flex-shrink-0 group">
                     <img src="https://png.pngtree.com/recommend-works/png-clipart/20240728/ourmid/pngtree-simple-logo-of-chocolate-cookies-png-image_13238339.png"
-                         alt="Into Hinabi Bakes Logo"
+                         alt="Hinabi Bakes Logo"
                          class="w-8 h-8 sm:w-9 sm:h-9 object-contain flex-shrink-0">
-                    <span class="group-hover:text-amber-800 transition whitespace-nowrap">Into Hinabi Bakes</span>
+                    <span class="group-hover:text-amber-800 transition whitespace-nowrap">Hinabi Bakes</span>
                 </a>
 
                 <!-- Staff View Switcher Dropdown (Fixed width: w-32 sm:w-36 so switching never shifts adjacent elements) -->

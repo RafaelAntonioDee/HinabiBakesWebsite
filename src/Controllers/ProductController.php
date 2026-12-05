@@ -12,7 +12,7 @@ class ProductController extends Controller {
         $categories = $productModel->getCategories();
 
         $this->view('pages/products', [
-            'pageTitle'  => 'Cookies & Cakes Menu - Into Hinabi Bakes',
+            'pageTitle'  => 'Cookies & Cakes Menu - Hinabi Bakes',
             'products'   => $products,
             'categories' => $categories,
         ]);

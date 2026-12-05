@@ -202,7 +202,7 @@
     <!-- Right Col: Quick Actions + SOP -->
     <div class="space-y-6">
         <div class="bg-gradient-to-br from-amber-900 to-amber-950 text-white rounded-2xl p-6 shadow-md">
-            <h3 class="text-base font-bold mb-1">Into Hinabi Kitchen</h3>
+            <h3 class="text-base font-bold mb-1">Hinabi Kitchen</h3>
             <p class="text-xs text-amber-300 mb-4">Quick actions for the active shift</p>
             <div class="space-y-2">
                 <a href="<?= url('/baker/inventory') ?>" class="flex items-center gap-2 w-full bg-amber-800/70 hover:bg-amber-800 text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition border border-amber-700">

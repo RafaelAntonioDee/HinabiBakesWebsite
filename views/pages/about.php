@@ -6,7 +6,7 @@
         <div class="relative text-center max-w-2xl mx-auto space-y-4">
             <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-800/80 border border-amber-500/30 text-amber-200 text-xs font-bold uppercase tracking-widest">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Est. 2020 &middot; Into Hinabi Bakes
+                Est. 2020 &middot; Hinabi Bakes
             </span>
             <h1 class="text-4xl md:text-5xl font-black tracking-tight text-white">Behind the Oven</h1>
             <p class="text-amber-100/90 text-base md:text-lg leading-relaxed">
@@ -34,7 +34,7 @@
                 It started as a simple hobby during the pandemic.
             </h2>
             <p class="text-gray-600 leading-relaxed text-sm md:text-base">
-                When the 2020 lockdowns kept everyone at home, baking became a way to pass the time. Into Hinabi Bakes began in a small home kitchen with a basic hand mixer, a borrowed oven tray, and a lot of trial and error.
+                When the 2020 lockdowns kept everyone at home, baking became a way to pass the time. Hinabi Bakes began in a small home kitchen with a basic hand mixer, a borrowed oven tray, and a lot of trial and error.
             </p>
             <p class="text-gray-600 leading-relaxed text-sm md:text-base">
                 Batch after batch, the recipes got better. What began as cookies shared with family soon turned into friends and neighbors asking when the next tray would be ready.
@@ -55,7 +55,7 @@
                 The real push came from an entrepreneurship project. Planning products, pricing every batch, and taking the first real orders showed that these home bakes could be more than a pastime.
             </p>
             <p class="text-gray-600 leading-relaxed text-sm md:text-base">
-                The response from customers was the encouragement needed to keep going. The project became the foundation of Into Hinabi Bakes, and the small home kitchen officially became a bakery business.
+                The response from customers was the encouragement needed to keep going. The project became the foundation of Hinabi Bakes, and the small home kitchen officially became a bakery business.
             </p>
         </div>
         <div class="relative group md:order-2 order-1">
@@ -103,7 +103,7 @@
                     </div>
                     <span class="text-xs font-bold uppercase tracking-widest text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">Today</span>
                 </div>
-                <h3 class="font-bold text-gray-900 text-lg">Into Hinabi Bakes</h3>
+                <h3 class="font-bold text-gray-900 text-lg">Hinabi Bakes</h3>
                 <p class="text-gray-600 text-sm leading-relaxed">A growing home bakery serving freshly baked cookies and cakes to our community every day.</p>
             </div>
         </div>
@@ -162,7 +162,7 @@
     <section class="bg-white rounded-3xl border border-amber-200/80 shadow-md p-6 md:p-10 mb-6">
         <div class="grid md:grid-cols-2 gap-8 lg:gap-12 items-center">
             <img src="https://i.pinimg.com/474x/3e/15/84/3e15840f0fabc71a2f52febf86b9528e.jpg"
-                 alt="Into Hinabi Bakes bakery counter with fresh bread and pastries"
+                 alt="Hinabi Bakes bakery counter with fresh bread and pastries"
                  class="rounded-2xl shadow-sm object-cover h-72 w-full border border-amber-100">
 
             <div class="space-y-4">

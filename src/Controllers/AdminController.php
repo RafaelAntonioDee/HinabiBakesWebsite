@@ -40,7 +40,7 @@ class AdminController extends Controller {
         $inquiriesCount = $this->inquiryModel->count();
 
         $this->view('admin/dashboard', [
-            'pageTitle'      => 'Admin Portal - Into Hinabi Bakes',
+            'pageTitle'      => 'Admin Portal - Hinabi Bakes',
             'userStats'      => $userStats,
             'orderStats'     => $orderStats,
             'recentOrders'   => $recentOrders,
@@ -62,7 +62,7 @@ class AdminController extends Controller {
         $userStats = $this->userModel->getUserStats();
 
         $this->view('admin/users', [
-            'pageTitle'    => 'User Management - Into Hinabi Bakes',
+            'pageTitle'    => 'User Management - Hinabi Bakes',
             'users'        => $users,
             'roles'        => $roles,
             'userStats'    => $userStats,
@@ -195,7 +195,7 @@ class AdminController extends Controller {
         $stats = $this->orderModel->getOrderStats();
 
         $this->view('admin/orders', [
-            'pageTitle'    => 'Order Management - Into Hinabi Bakes',
+            'pageTitle'    => 'Order Management - Hinabi Bakes',
             'orders'       => $orders,
             'statuses'     => $statuses,
             'currentFilter'=> $statusFilter,
@@ -237,7 +237,7 @@ class AdminController extends Controller {
         $categories = $this->productModel->getCategories();
 
         $this->view('admin/products', [
-            'pageTitle'       => 'Product Catalog - Into Hinabi Bakes',
+            'pageTitle'       => 'Product Catalog - Hinabi Bakes',
             'products'        => $products,
             'categories'      => $categories,
             'selectedCategory'=> $categoryId,
@@ -308,7 +308,7 @@ class AdminController extends Controller {
         $inquiries = $this->inquiryModel->getAll();
 
         $this->view('admin/inquiries', [
-            'pageTitle' => 'Contact Inquiries - Into Hinabi Bakes',
+            'pageTitle' => 'Contact Inquiries - Hinabi Bakes',
             'inquiries' => $inquiries,
         ]);
     }

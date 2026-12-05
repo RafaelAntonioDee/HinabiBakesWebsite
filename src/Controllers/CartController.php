@@ -13,7 +13,7 @@ class CartController extends Controller {
      */
     public function index(): void {
         $this->view('pages/cart', [
-            'pageTitle' => 'Your Cart - Into Hinabi Bakes',
+            'pageTitle' => 'Your Cart - Hinabi Bakes',
         ]);
     }
 
@@ -31,7 +31,7 @@ class CartController extends Controller {
         ];
 
         $this->view('pages/checkout', [
-            'pageTitle' => 'Checkout - Into Hinabi Bakes',
+            'pageTitle' => 'Checkout - Hinabi Bakes',
             'user'      => $user,
         ]);
     }

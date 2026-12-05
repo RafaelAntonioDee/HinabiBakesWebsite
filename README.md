@@ -1,122 +1,45 @@
-# 🍪 Sweet Cookie Oven (IntoHinabiBakes)
+# Hinabi Bakes
 
-A modern, MVC-structured PHP web application for Sweet Cookie Oven with separated frontend, backend controllers, models, and ready-to-use **Supabase (PostgreSQL)** integration.
-
----
-
-## 📁 Architecture Overview
-
-```text
-IntoHinabiBakesWebsite/
-├── .env.example              # Template environment variables
-├── .env                      # Active credentials (DB credentials, Supabase keys)
-├── config/
-│   ├── app.php               # Bootstrap, helpers, PSR-4 autoloader, session
-│   └── database.php          # Database configurations (Supabase + MySQL)
-├── src/                      # ⚙️ BACKEND (OOP & MVC)
-│   ├── Core/
-│   │   ├── Database.php      # Unified PDO singleton (PostgreSQL & MySQL)
-│   │   ├── Controller.php    # Base controller with view() and redirect()
-│   │   ├── Model.php         # Base model with lazy DB connection
-│   │   ├── Router.php        # Front-controller router with clean URLs
-│   │   └── Session.php       # Authentication & flash message manager
-│   ├── Controllers/
-│   │   ├── HomeController.php
-│   │   ├── ProductController.php
-│   │   ├── AboutController.php
-│   │   ├── ContactController.php
-│   │   ├── AuthController.php
-│   │   └── ProfileController.php
-│   └── Models/
-│       ├── User.php          # Handles user signup, lookup, auth
-│       ├── ContactInquiry.php# Saves contact inquiries
-│       └── Product.php       # Product catalog with dynamic DB fallback
-├── views/                    # 🎨 FRONTEND TEMPLATES (Separated from business logic)
-│   ├── layouts/
-│   │   ├── header.php        # Navigation bar, mobile menu, flash alert notices
-│   │   └── footer.php        # Footer, scripts
-│   ├── pages/
-│   │   ├── home.php          # Hero section, feature boxes
-│   │   ├── products.php      # Menu items with filter tabs
-│   │   ├── about.php         # Bakery story, rules, location
-│   │   ├── contact.php       # Inquiry form with validation
-│   │   └── profile.php       # User account dashboard
-│   ├── auth/
-│   │   ├── login.php         # Secure login view
-│   │   └── register.php      # Registration form
-│   └── errors/
-│       └── 404.php           # Custom 404 Not Found page
-├── public/                   # 🌐 WEB SERVER ENTRY (Document Root)
-│   ├── assets/
-│   │   ├── css/custom.css    # Stylesheets
-│   │   └── js/main.js        # Dynamic UI scripts (mobile menu, filters)
-│   ├── .htaccess             # Apache clean URL rewriting
-│   ├── index.php             # Front controller (all web traffic enters here)
-│   └── test_db.php           # Live database connection diagnostic page
-└── database/
-    ├── supabase_setup.sql    # PostgreSQL schema ready for Supabase SQL Editor
-    └── mysql_setup.sql       # MySQL schema for local XAMPP backup
-```
+**Hinabi Bakes** is an online bakery ordering and kitchen management web system for freshly baked cookies and mini cakes. It connects customers, kitchen bakers, and store administrators in one unified platform.
 
 ---
 
-## ⚡ How to Connect to Supabase
+## Customer Features
 
-Supabase provides cloud PostgreSQL. Your PHP environment has `pdo_pgsql` enabled, which allows direct, native connection through PDO!
+- **Menu & Product Discovery**
+  - Browse freshly baked **Cookies** and **Mini Cakes** with category filtering and sorting by price or customer rating.
+  - Open any treat to view its full description, pricing, and specific allergen information.
+  - View community ratings and reviews, filter reviews by star rating (1–5 stars), and submit or update your own review when signed in.
 
-### Step 1: Create your Tables in Supabase
-1. Log in to your [Supabase Dashboard](https://supabase.com/dashboard).
-2. Open your project.
-3. Click **SQL Editor** on the left menu.
-4. Click **New query**.
-5. Copy the contents of [`database/supabase_setup.sql`](file:///c:/xampp/htdocs/IntoHinabiBakesWebsite/IntoHinabiBakesWebsite/database/supabase_setup.sql) and paste it into the editor.
-6. Click **Run**. This will create the `users`, `contact_inquiries`, and `products` tables.
+- **Shopping Cart & Checkout**
+  - Choose item quantities and add optional special instructions before adding treats to your cart.
+  - Review and adjust cart quantities, select or add a delivery address, pick a payment method, and place orders.
+  - Track order status and manage or cancel pending orders from your account.
 
-### Step 2: Get Your Supabase Database Credentials
-1. In your Supabase Dashboard, click the **Settings (gear icon)** at the bottom left (or **Project Settings**).
-2. Go to **Database**.
-3. Under **Connection info**, copy:
-   - **Host**: e.g., `db.your-project-ref.supabase.co`
-   - **Port**: `5432` (or `6543` for connection pooler)
-   - **Database name**: `postgres`
-   - **User**: `postgres`
-   - **Password**: The database password you chose when creating the project.
+- **Customer Account & Delivery Addresses**
+  - Register and sign in with live validation, plus a logout confirmation prompt.
+  - Manage profile details (Full Name, Email Address, and Phone Number) directly from your account dashboard.
+  - Pin your exact delivery location on an interactive map and save up to **3 delivery addresses**, with options to edit, delete, or set a default address.
+  - Logged-in customers without a saved address see a quick delivery confirmation banner on the menu page.
 
-### Step 3: Configure `.env`
-Open `.env` in the project root and update:
-
-```env
-# Set active database to supabase
-DB_CONNECTION=supabase
-
-SUPABASE_DB_HOST=db.your-project-ref.supabase.co
-SUPABASE_DB_PORT=5432
-SUPABASE_DB_NAME=postgres
-SUPABASE_DB_USER=postgres
-SUPABASE_DB_PASSWORD=your_actual_supabase_password
-```
-
-### Step 4: Verify the Connection
-Open your browser and navigate to the built-in diagnostic page:
-```
-http://localhost/IntoHinabiBakesWebsite/IntoHinabiBakesWebsite/public/test_db.php
-```
-It will test the connection in real time and confirm whether Supabase is connected!
+- **Store Information & Inquiries**
+  - Learn about the bakery's story, baking standards, and store location on the **About Us** page.
+  - Send custom order requests or questions through the **Contact** page.
 
 ---
 
-## 🚀 How to Run the Website
+## Baker Kitchen Portal
 
-### Option A: Using XAMPP Apache
-Make sure Apache is running in XAMPP Control Panel, then visit:
-```
-http://localhost/IntoHinabiBakesWebsite/
-```
-(It will automatically route to the `public/` directory).
+- **Kitchen Dashboard**: View active order counts, stock alerts, and a summary of items needed for upcoming batches.
+- **Baking Queue**: Advance orders step-by-step from *Pending* &rarr; *Baking* &rarr; *Ready for Delivery* &rarr; *Completed*.
+- **Inventory & Stock Control**: Quickly toggle treats between *In Stock* and *Sold Out* to keep the storefront accurate.
 
-### Option B: Using PHP Built-In Server (Recommended for quick dev)
-Open a terminal in `IntoHinabiBakesWebsite/IntoHinabiBakesWebsite`:
-```bash
-php -S localhost:8000 -t public
-```
-Then visit `http://localhost:8000` in your browser!
+---
+
+## Admin Portal
+
+- **Store Overview**: Monitor total orders, revenue, user accounts, and recent activity.
+- **User & Staff Management**: Create accounts, search or filter users, and assign roles (*Customer*, *Baker*, *Admin*).
+- **Order Oversight**: View all customer orders and update order statuses.
+- **Product Catalog Management**: Add, edit, or remove menu items, prices, availability, and allergen details.
+- **Inquiries**: Review messages submitted through the customer contact form.

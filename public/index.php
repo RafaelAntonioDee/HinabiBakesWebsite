@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Into Hinabi Bakes - Front Controller
+ * Hinabi Bakes - Front Controller
  */
 
 // 1. Bootstrap configuration & autoloading
