@@ -34,7 +34,7 @@
                         Delivery Information
                     </h2>
 
-                    <form id="checkout-form" data-ajax="true" action="<?= url('/checkout') ?>" method="POST" class="space-y-4">
+                    <form id="checkout-form" @submit.prevent="submitOrder($event)" action="<?= url('/checkout') ?>" method="POST" class="space-y-4">
 
                         <div data-ajax-alert class="hidden"></div>
 
@@ -326,7 +326,7 @@ function checkoutPage() {
                 success: (res) => {
                     if (res.success) {
                         localStorage.removeItem('hinabi_cart');
-                        window.dispatchEvent(new Event('storage'));
+                        window.dispatchEvent(new CustomEvent('cart-updated', { detail: { itemCount: 0, subtotal: 0 } }));
 
                         this.confirmMessage = res.message || 'Your order has been placed successfully. We will start preparing your treats right away.';
                         this.confirmOrderNumber = res.order_number || '';

@@ -11,10 +11,9 @@ class OrderItem extends Model {
      */
     public function create(array $data): int|string|false {
         $db = $this->getDb();
-        $note = trim((string)($data['customer_note'] ?? ''));
 
-        $sql = "INSERT INTO order_items (order_id, product_id, quantity, customer_note)
-                VALUES (:order_id, :product_id, :quantity, :customer_note)";
+        $sql = "INSERT INTO order_items (order_id, product_id, quantity)
+                VALUES (:order_id, :product_id, :quantity)";
         $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
         if ($isPgsql) {
             $sql .= " RETURNING id";
@@ -24,7 +23,6 @@ class OrderItem extends Model {
         $stmt->bindValue(':order_id', (int)$data['order_id'], PDO::PARAM_INT);
         $stmt->bindValue(':product_id', (int)$data['product_id'], PDO::PARAM_INT);
         $stmt->bindValue(':quantity', max(1, (int)$data['quantity']), PDO::PARAM_INT);
-        $stmt->bindValue(':customer_note', $note === '' ? null : $note, $note === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
         $success = $stmt->execute();
 
         if (!$success) {
@@ -40,16 +38,14 @@ class OrderItem extends Model {
         $db = $this->getDb();
 
         $stmt = $db->prepare(
-            "INSERT INTO order_items (order_id, product_id, quantity, customer_note)
-             VALUES (:order_id, :product_id, :quantity, :customer_note)"
+            "INSERT INTO order_items (order_id, product_id, quantity)
+             VALUES (:order_id, :product_id, :quantity)"
         );
 
         foreach ($items as $item) {
-            $note = trim((string)($item['customer_note'] ?? ''));
             $stmt->bindValue(':order_id', (int)$orderId, PDO::PARAM_INT);
             $stmt->bindValue(':product_id', (int)$item['product_id'], PDO::PARAM_INT);
             $stmt->bindValue(':quantity', max(1, (int)$item['quantity']), PDO::PARAM_INT);
-            $stmt->bindValue(':customer_note', $note === '' ? null : $note, $note === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
             if (!$stmt->execute()) {
                 return false;
             }

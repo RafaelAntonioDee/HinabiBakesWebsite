@@ -297,7 +297,7 @@ class Order extends Model {
      *
      * @return array{success: bool, order_id?: int, order_number?: string, error?: string}
      */
-    public function createFromCart(int $userId, int $addressId, int $paymentTypeId = 1, float $deliveryFee = 0.00): array {
+    public function createFromCart(int $userId, int $addressId, int $paymentTypeId = 1, float $deliveryFee = 0.00, ?string $customerNote = null): array {
         $db = $this->getDb();
         $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
 
@@ -305,7 +305,7 @@ class Order extends Model {
             $db->beginTransaction();
 
             $cartStmt = $db->prepare(
-                "SELECT c.id, c.product_id, c.quantity, c.customer_note, p.price
+                "SELECT c.id, c.product_id, c.quantity, c.customer_note, p.name, p.price
                  FROM carts c
                  INNER JOIN products p ON c.product_id = p.id
                  WHERE c.user_id = :user_id
@@ -320,9 +320,21 @@ class Order extends Model {
             }
 
             $subtotal = 0.0;
+            $noteParts = [];
+            $checkoutNote = trim((string)($customerNote ?? ''));
+            if ($checkoutNote !== '') {
+                $noteParts[] = $checkoutNote;
+            }
+
             foreach ($cartItems as $item) {
                 $subtotal += (float)$item['price'] * (int)$item['quantity'];
+                $itemNote = trim((string)($item['customer_note'] ?? ''));
+                if ($itemNote !== '') {
+                    $itemName = trim((string)($item['name'] ?? 'Item'));
+                    $noteParts[] = "{$itemName}: {$itemNote}";
+                }
             }
+            $orderCustomerNote = implode(' | ', $noteParts);
             $subtotal = round($subtotal, 2);
             $totalAmount = round($subtotal + $deliveryFee, 2);
             $orderNumber = 'HB-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
@@ -341,34 +353,32 @@ class Order extends Model {
             $paymentId = $isPgsql ? (int)$payStmt->fetchColumn() : (int)$db->lastInsertId();
 
             // 2. Create order record (status 1 = Pending)
-            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, created_at)
-                       VALUES (:order_number, :user_id, :address_id, 1, :subtotal, :delivery_fee, :total_amount, :payment_id, CURRENT_TIMESTAMP)";
+            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, created_at)
+                       VALUES (:order_number, :user_id, :address_id, 1, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, CURRENT_TIMESTAMP)";
             if ($isPgsql) {
                 $ordSql .= " RETURNING id";
             }
             $ordStmt = $db->prepare($ordSql);
-            $ordStmt->execute([
-                ':order_number' => $orderNumber,
-                ':user_id'      => $userId,
-                ':address_id'   => $addressId,
-                ':subtotal'     => $subtotal,
-                ':delivery_fee' => $deliveryFee,
-                ':total_amount' => $totalAmount,
-                ':payment_id'   => $paymentId,
-            ]);
+            $ordStmt->bindValue(':order_number', $orderNumber);
+            $ordStmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':address_id', $addressId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':subtotal', $subtotal);
+            $ordStmt->bindValue(':delivery_fee', $deliveryFee);
+            $ordStmt->bindValue(':total_amount', $totalAmount);
+            $ordStmt->bindValue(':payment_id', $paymentId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':customer_note', $orderCustomerNote === '' ? null : $orderCustomerNote, $orderCustomerNote === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $ordStmt->execute();
             $orderId = $isPgsql ? (int)$ordStmt->fetchColumn() : (int)$db->lastInsertId();
 
             // 3. Transfer cart items to order_items
             $itemStmt = $db->prepare(
-                "INSERT INTO order_items (order_id, product_id, quantity, customer_note)
-                 VALUES (:order_id, :product_id, :quantity, :customer_note)"
+                "INSERT INTO order_items (order_id, product_id, quantity)
+                 VALUES (:order_id, :product_id, :quantity)"
             );
             foreach ($cartItems as $item) {
-                $note = trim((string)($item['customer_note'] ?? ''));
                 $itemStmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
                 $itemStmt->bindValue(':product_id', (int)$item['product_id'], PDO::PARAM_INT);
                 $itemStmt->bindValue(':quantity', (int)$item['quantity'], PDO::PARAM_INT);
-                $itemStmt->bindValue(':customer_note', $note === '' ? null : $note, $note === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
                 $itemStmt->execute();
             }
 

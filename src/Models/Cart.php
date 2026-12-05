@@ -211,6 +211,20 @@ class Cart extends Model {
     }
 
     /**
+     * Get the total quantity of items in a user's cart.
+     */
+    public function getItemCount(int|string $userId): int {
+        try {
+            $stmt = $this->getDb()->prepare("SELECT COALESCE(SUM(quantity), 0) FROM " . self::TABLE . " WHERE user_id = :user_id");
+            $stmt->execute([':user_id' => (int)$userId]);
+            return (int)$stmt->fetchColumn();
+        } catch (\Exception $e) {
+            error_log("Error counting cart items for user {$userId}: " . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * Calculate cart subtotal and total item quantity for a user.
      *
      * @return array{subtotal: float, itemCount: int}

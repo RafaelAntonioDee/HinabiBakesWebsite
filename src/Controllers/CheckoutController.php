@@ -109,9 +109,10 @@ class CheckoutController extends Controller {
         $totals = $cartModel->calculateTotals($cart);
         $deliveryFee = $this->calculateDeliveryFee($totals['subtotal']);
         $totalAmount = round($totals['subtotal'] + $deliveryFee, 2);
+        $customerNote = trim((string)($_POST['customer_note'] ?? $_POST['notes'] ?? ''));
 
         $orderModel = new Order();
-        $result = $orderModel->createFromCart($userId, (int)$addressId, $paymentTypeId, $deliveryFee);
+        $result = $orderModel->createFromCart($userId, (int)$addressId, $paymentTypeId, $deliveryFee, $customerNote);
 
         if (!$result['success']) {
             $err = $result['error'] ?? 'Failed to place order. Please try again.';
@@ -133,12 +134,12 @@ class CheckoutController extends Controller {
                 'message'      => $message,
                 'order_number' => $orderNumber,
                 'total'        => number_format($totalAmount, 2, '.', ''),
-                'redirect'     => url('/orders/show?id=' . $orderId),
+                'redirect'     => url('/'),
             ]);
         }
 
         flash('success', $message);
-        $this->redirect('/orders/show?id=' . $orderId);
+        $this->redirect('/');
     }
 
     private function calculateDeliveryFee(float $subtotal): float {

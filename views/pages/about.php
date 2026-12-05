@@ -1,15 +1,15 @@
 <main class="max-w-6xl mx-auto px-4 py-12 flex-grow w-full">
     <!-- Hero Header -->
-    <section class="relative overflow-hidden bg-gradient-to-br from-amber-950 via-amber-900 to-amber-800 text-amber-50 rounded-3xl shadow-xl px-6 py-12 md:px-14 md:py-16 mb-16">
-        <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-500/10 blur-2xl pointer-events-none"></div>
-        <div class="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-amber-300/10 blur-2xl pointer-events-none"></div>
-        <div class="relative text-center max-w-2xl mx-auto space-y-4">
-            <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-800/80 border border-amber-500/30 text-amber-200 text-xs font-bold uppercase tracking-widest">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+    <section class="relative overflow-hidden bg-gradient-to-br from-amber-950 via-amber-900 to-amber-800 text-amber-50 rounded-2xl shadow-lg px-6 py-7 md:px-10 md:py-9 mb-10">
+        <div class="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-amber-500/10 blur-2xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-amber-300/10 blur-2xl pointer-events-none"></div>
+        <div class="relative text-center max-w-2xl mx-auto space-y-2.5">
+            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-800/80 border border-amber-500/30 text-amber-200 text-[11px] font-bold uppercase tracking-widest">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 Est. 2020 &middot; Hinabi Bakes
             </span>
-            <h1 class="text-4xl md:text-5xl font-black tracking-tight text-white">Behind the Oven</h1>
-            <p class="text-amber-100/90 text-base md:text-lg leading-relaxed">
+            <h1 class="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">Behind the Oven</h1>
+            <p class="text-amber-100/90 text-sm md:text-base leading-relaxed">
                 From a simple pandemic hobby to a home-grown bakery business, built one warm batch at a time.
             </p>
         </div>
@@ -158,36 +158,36 @@
         </div>
     </section>
 
-    <!-- Visit Our Kitchen -->
+    <!-- Order & Contact CTA -->
     <section class="bg-white rounded-3xl border border-amber-200/80 shadow-md p-6 md:p-10 mb-6">
         <div class="grid md:grid-cols-2 gap-8 lg:gap-12 items-center">
             <img src="https://i.pinimg.com/474x/3e/15/84/3e15840f0fabc71a2f52febf86b9528e.jpg"
-                 alt="Hinabi Bakes bakery counter with fresh bread and pastries"
+                 alt="Hinabi Bakes freshly baked cookies and pastries"
                  class="rounded-2xl shadow-sm object-cover h-72 w-full border border-amber-100">
 
             <div class="space-y-4">
                 <span class="inline-block text-xs font-bold uppercase tracking-widest text-amber-800 bg-amber-100 px-3 py-1 rounded-full">
-                    Visit Our Kitchen
+                    Order &amp; Inquiries
                 </span>
-                <h2 class="text-2xl md:text-3xl font-extrabold text-amber-950">Come Smell the Warm Baked Goods!!</h2>
+                <h2 class="text-2xl md:text-3xl font-extrabold text-amber-950">Freshly Baked to Order, Delivered to You</h2>
                 <p class="text-gray-600 text-sm md:text-base leading-relaxed">
-                    Drop by our flagship bakery store to grab fresh trays straight off the cooling racks, pair them with cold milk or coffee, and say hi to our bakers.
+                    We're currently an online home-based bakery with no physical storefront yet. Have a question, event inquiry, or custom cookie and mini cake request? Reach out to us anytime.
                 </p>
 
                 <div class="space-y-2.5 pt-3 border-t border-amber-100 text-sm">
                     <p class="text-gray-800 font-semibold flex items-start gap-2.5">
                         <svg class="w-4 h-4 text-amber-800 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"/></svg>
-                        <span>Biñan City, Laguna, Philippines</span>
+                        <span>Based in Biñan City, Laguna, Philippines</span>
                     </p>
                     <p class="text-gray-600 flex items-center gap-2.5">
                         <svg class="w-4 h-4 text-amber-800 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <span>Open Daily: 8:00 AM &ndash; 8:00 PM</span>
+                        <span>Baking &amp; Delivery Hours: 8:00 AM &ndash; 8:00 PM Daily</span>
                     </p>
                 </div>
 
                 <div class="pt-3 flex flex-wrap gap-3">
                     <a href="<?= url('/contact') ?>" class="inline-block bg-amber-800 hover:bg-amber-900 text-white font-semibold text-xs md:text-sm px-5 py-3 rounded-lg shadow transition">
-                        Get Directions &amp; Contact Us
+                        Get in Touch
                     </a>
                     <a href="<?= url('/products') ?>" class="inline-block bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold text-xs md:text-sm px-5 py-3 rounded-lg transition">
                         Browse Menu
