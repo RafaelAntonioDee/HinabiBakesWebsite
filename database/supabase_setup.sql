@@ -1,5 +1,5 @@
 -- ==========================================================
--- Into Hinabi Bakes - Supabase PostgreSQL Database Setup
+-- Hinabi Bakes - Supabase PostgreSQL Database Setup
 -- Synced with live Supabase database structure
 -- ==========================================================
 

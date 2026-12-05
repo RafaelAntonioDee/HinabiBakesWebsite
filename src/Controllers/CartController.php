@@ -28,7 +28,7 @@ class CartController extends Controller {
         $totals = $this->cartModel->calculateTotals($items);
 
         $this->view('pages/cart', [
-            'pageTitle' => 'Your Cart - Into Hinabi Bakes',
+            'pageTitle' => 'Your Cart - Hinabi Bakes',
             'cart'      => $items,
             'subtotal'  => $totals['subtotal'],
             'itemCount' => $totals['itemCount'],

@@ -7,6 +7,7 @@ use App\Core\Session;
 use App\Models\Address;
 use App\Models\Cart;
 use App\Models\Order;
+use App\Models\User;
 
 class CheckoutController extends Controller {
     /**
@@ -28,6 +29,7 @@ class CheckoutController extends Controller {
             return;
         }
 
+        $user = (new User())->findById($userId) ?? ['full_name' => Session::name(), 'phone_number' => ''];
         $addressModel = new Address();
         $addresses = $addressModel->getAllByUserId($userId);
 
@@ -37,7 +39,8 @@ class CheckoutController extends Controller {
         $total = round($subtotal + $deliveryFee, 2);
 
         $this->view('pages/checkout', [
-            'pageTitle'   => 'Checkout - Into Hinabi Bakes',
+            'pageTitle'   => 'Checkout - Hinabi Bakes',
+            'user'        => $user,
             'cart'        => $cart,
             'addresses'   => $addresses,
             'subtotal'    => $subtotal,
@@ -51,6 +54,9 @@ class CheckoutController extends Controller {
      */
     public function placeOrder(): void {
         if (!Session::check()) {
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => 'Please log in to place an order.'], 401);
+            }
             flash('error', 'Please log in to place an order.');
             $this->redirect('/login');
             return;
@@ -60,6 +66,9 @@ class CheckoutController extends Controller {
         $cartModel = new Cart();
         $cart = $cartModel->getByUserId($userId);
         if (empty($cart)) {
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => 'Your cart is empty.'], 422);
+            }
             flash('error', 'Your cart is empty.');
             $this->redirect('/products');
             return;
@@ -77,6 +86,9 @@ class CheckoutController extends Controller {
         if (empty($addressId) || $addressId === 'new') {
             $addressId = $this->createInlineAddress($userId);
             if (!$addressId) {
+                if ($this->isAjax()) {
+                    $this->json(['success' => false, 'message' => 'Please provide a valid delivery address.'], 422);
+                }
                 flash('error', 'Please provide a valid delivery address.');
                 $this->redirect('/checkout');
                 return;
@@ -86,6 +98,9 @@ class CheckoutController extends Controller {
         $addressModel = new Address();
         $address = $addressModel->findByIdForUser($addressId, $userId);
         if (!$address) {
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => 'Invalid delivery address selected.'], 422);
+            }
             flash('error', 'Invalid delivery address selected.');
             $this->redirect('/checkout');
             return;
@@ -93,18 +108,36 @@ class CheckoutController extends Controller {
 
         $totals = $cartModel->calculateTotals($cart);
         $deliveryFee = $this->calculateDeliveryFee($totals['subtotal']);
+        $totalAmount = round($totals['subtotal'] + $deliveryFee, 2);
 
         $orderModel = new Order();
         $result = $orderModel->createFromCart($userId, (int)$addressId, $paymentTypeId, $deliveryFee);
 
         if (!$result['success']) {
-            flash('error', $result['error'] ?? 'Failed to place order. Please try again.');
+            $err = $result['error'] ?? 'Failed to place order. Please try again.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => $err], 500);
+            }
+            flash('error', $err);
             $this->redirect('/checkout');
             return;
         }
 
         $orderId = (int)$result['order_id'];
-        flash('success', 'Order ' . ($result['order_number'] ?? ('#' . $orderId)) . ' placed successfully!');
+        $orderNumber = $result['order_number'] ?? ('#' . $orderId);
+        $message = "Your order {$orderNumber} has been received and is now Pending.";
+
+        if ($this->isAjax()) {
+            $this->json([
+                'success'      => true,
+                'message'      => $message,
+                'order_number' => $orderNumber,
+                'total'        => number_format($totalAmount, 2, '.', ''),
+                'redirect'     => url('/orders/show?id=' . $orderId),
+            ]);
+        }
+
+        flash('success', $message);
         $this->redirect('/orders/show?id=' . $orderId);
     }
 

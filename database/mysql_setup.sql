@@ -1,5 +1,5 @@
 -- ==========================================================
--- Into Hinabi Bakes - Local MySQL Database Setup (XAMPP)
+-- Hinabi Bakes - Local MySQL Database Setup (XAMPP)
 -- Synced with Supabase structure for local MySQL backup
 -- ==========================================================
 

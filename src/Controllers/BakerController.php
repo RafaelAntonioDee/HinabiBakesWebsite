@@ -31,7 +31,7 @@ class BakerController extends Controller {
         $outOfStockCount = count(array_filter($products, fn($p) => empty($p['availability']) || empty($p['is_active'])));
 
         $this->view('baker/dashboard', [
-            'pageTitle'       => 'Baker Kitchen Dashboard - Into Hinabi Bakes',
+            'pageTitle'       => 'Baker Kitchen Dashboard - Hinabi Bakes',
             'stats'           => $stats,
             'bakingQueue'     => $bakingQueue,
             'activeOrders'    => $activeOrders,
@@ -51,7 +51,7 @@ class BakerController extends Controller {
         $bakingQueue = $this->orderModel->getKitchenBakingSummary();
 
         $this->view('baker/orders', [
-            'pageTitle'    => 'Baking Queue & Orders - Into Hinabi Bakes',
+            'pageTitle'    => 'Baking Queue & Orders - Hinabi Bakes',
             'orders'       => $orders,
             'statuses'     => $statuses,
             'currentFilter'=> $statusFilter,
@@ -119,7 +119,7 @@ class BakerController extends Controller {
         $categories = $this->productModel->getCategories();
 
         $this->view('baker/inventory', [
-            'pageTitle'       => 'Kitchen Inventory - Into Hinabi Bakes',
+            'pageTitle'       => 'Kitchen Inventory - Hinabi Bakes',
             'products'        => $products,
             'categories'      => $categories,
             'selectedCategory'=> $categoryId,

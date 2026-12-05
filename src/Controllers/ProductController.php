@@ -18,7 +18,7 @@ class ProductController extends Controller {
         $reviewsData = $reviewModel->getAllReviewsData($userId);
 
         $this->view('pages/products', [
-            'pageTitle'    => 'Cookies & Cakes Menu - Into Hinabi Bakes',
+            'pageTitle'    => 'Cookies & Cakes Menu - Hinabi Bakes',
             'products'     => $products,
             'categories'   => $categories,
             'reviewsData'  => $reviewsData,
@@ -42,7 +42,7 @@ class ProductController extends Controller {
 
         if (!Session::check() || !Session::id()) {
             $this->json([
-                'success' => false, 
+                'success' => false,
                 'error' => 'You must be logged in to leave a review.',
                 'requires_login' => true
             ], 401);
@@ -59,7 +59,6 @@ class ProductController extends Controller {
             return;
         }
 
-        // Return refreshed reviews list and summary for this product
         $summary = $reviewModel->getSummary($productId);
         $reviews = $reviewModel->getReviews($productId);
 

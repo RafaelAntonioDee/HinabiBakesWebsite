@@ -3,7 +3,7 @@
     $sessionUserId = \App\Core\Session::id();
     $isLoggedIn = \App\Core\Session::check();
 
-    // Pre-index products by ID for clean, zero-escape modal lookup
+    // Pre-index products by ID for modal lookup
     $productsMap = [];
     foreach ($products as $p) {
         $pId = (int)($p['id'] ?? 0);
@@ -28,11 +28,11 @@
 >
     <div class="text-center max-w-2xl mx-auto mb-10 space-y-2">
         <h1 class="text-3xl md:text-4xl font-extrabold text-amber-950">Our Fresh Bakes Menu</h1>
-        <p class="text-gray-600 text-sm">Handcrafted cookies and artisan gourmet cakes baked fresh daily in small batches.</p>
+        <p class="text-gray-600 text-sm">Handcrafted cookies and artisan mini cakes baked fresh daily in small batches.</p>
     </div>
 
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-8">
-        <!-- Filter Buttons (Powered dynamically by Database category_id) -->
+        <!-- Category Filter Buttons -->
         <div class="flex justify-start gap-3 flex-wrap">
         <button class="filter-btn bg-amber-800 text-white px-6 py-2 rounded-full font-medium transition cursor-pointer shadow-sm" data-category-id="all">
             <svg class="hidden w-4 h-4 text-amber-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -97,7 +97,7 @@
         <?php foreach ($products as $index => $item): ?>
             <?php 
                 $catId = (int)($item['category_id'] ?? 1);
-                $catName = $item['category_name'] ?? ($catId == 2 ? 'Cakes' : 'Cookies');
+                $catName = $item['category_name'] ?? ($catId == 2 ? 'Mini Cakes' : 'Cookies');
                 $itemId = (int)($item['id'] ?? 0);
                 $reviewData = $reviewsData[$itemId] ?? [];
             ?>
@@ -144,7 +144,7 @@
                         </span>
                     </div>
 
-                    <!-- Live Backend Rating Preview -->
+                    <!-- Live Rating Preview -->
                     <div class="flex items-center gap-1.5 mb-2.5 text-xs">
                         <template x-if="reviewsData[<?= $itemId ?>] && reviewsData[<?= $itemId ?>].total_count > 0">
                             <div class="flex items-center gap-1.5 text-amber-800 font-semibold">
