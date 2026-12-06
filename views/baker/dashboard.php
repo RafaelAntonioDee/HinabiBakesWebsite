@@ -155,7 +155,15 @@
                             <?php foreach ($activeOrders as $ord): ?>
                                 <?php $st = (int)($ord['status'] ?? 1); ?>
                                 <tr class="hover:bg-amber-50/40 transition">
-                                    <td class="px-5 py-3 font-bold text-stone-900">#<?= e($ord['order_number'] ?: $ord['id']) ?></td>
+                                    <td class="px-5 py-3 font-bold text-stone-900">
+                                        <div>#<?= e($ord['order_number'] ?: $ord['id']) ?></div>
+                                        <?php if (!empty($ord['is_preorder'])): ?>
+                                            <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-800">Pre-Order</span>
+                                            <?php if (!empty($ord['preorder_deadline'])): ?>
+                                                <div class="text-[11px] font-semibold text-purple-700 mt-0.5">Due <?= e(date('M j, g:i A', strtotime($ord['preorder_deadline']))) ?></div>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="px-5 py-3">
                                         <div class="font-medium text-stone-900"><?= e($ord['customer_name'] ?? 'Guest') ?></div>
                                         <div class="text-xs text-stone-400"><?= e($ord['city'] ?? '') ?></div>
@@ -316,8 +324,13 @@ $(document).ready(function() {
                 }).join(' ')
                 : '<span class="text-stone-400">No item details</span>';
 
+            const preOrderBadge = ord.is_preorder
+                ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-800">Pre-Order</span>' +
+                  (ord.preorder_deadline ? '<div class="text-[11px] font-semibold text-purple-700 mt-0.5">Due ' + esc(new Date(ord.preorder_deadline).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div>' : '')
+                : '';
+
             return '<tr class="hover:bg-amber-50/40 transition">' +
-                '<td class="px-5 py-3 font-bold text-stone-900">#' + esc(ord.order_number || ord.id) + '</td>' +
+                '<td class="px-5 py-3 font-bold text-stone-900"><div>#' + esc(ord.order_number || ord.id) + '</div>' + preOrderBadge + '</td>' +
                 '<td class="px-5 py-3">' +
                     '<div class="font-medium text-stone-900">' + esc(ord.customer_name || 'Guest') + '</div>' +
                     '<div class="text-xs text-stone-400">' + esc(ord.city || '') + '</div>' +

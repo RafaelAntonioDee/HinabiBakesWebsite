@@ -19,10 +19,18 @@
     $activeQueueCount = (int)($stats['pending_count'] ?? 0)
         + (int)($stats['baking_count'] ?? 0)
         + (int)($stats['ready_count'] ?? 0);
+    $typeFilter = $typeFilter ?? '';
+    $preorderCount = (int)($preorderCount ?? 0);
 ?>
 <div class="flex flex-wrap gap-2 mb-6">
-    <a href="<?= url('/baker/orders') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition <?= ($currentFilter === null) ? 'bg-amber-900 text-white shadow' : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200' ?>">
+    <a href="<?= url('/baker/orders') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition <?= ($currentFilter === null && $typeFilter !== 'preorder') ? 'bg-amber-900 text-white shadow' : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200' ?>">
         Active Queue (<?= $activeQueueCount ?>)
+    </a>
+    <a href="<?= url('/baker/orders?type=preorder') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($typeFilter === 'preorder') ? 'bg-purple-700 text-white shadow' : 'bg-white text-purple-800 hover:bg-purple-50 border border-purple-200' ?>">
+        Pre-Orders
+        <span class="px-1.5 rounded-full text-[10px] <?= ($typeFilter === 'preorder') ? 'bg-purple-900 text-white' : 'bg-purple-100 text-purple-900' ?>">
+            <?= $preorderCount ?>
+        </span>
     </a>
     <a href="<?= url('/baker/orders?status=1') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($currentFilter === 1) ? 'bg-amber-600 text-white shadow' : 'bg-white text-amber-800 hover:bg-amber-50 border border-amber-200' ?>">
         Pending
@@ -75,7 +83,14 @@
                     <!-- Order Header -->
                     <div class="flex justify-between items-start mb-4">
                         <div>
-                            <span class="text-xs font-extrabold uppercase tracking-wider text-stone-500">Order #<?= e($order['order_number'] ?: $order['id']) ?></span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-extrabold uppercase tracking-wider text-stone-500">Order #<?= e($order['order_number'] ?: $order['id']) ?></span>
+                                <?php if (!empty($order['is_preorder'])): ?>
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
+                                        Pre-Order
+                                    </span>
+                                <?php endif; ?>
+                            </div>
                             <h3 class="text-lg font-bold text-stone-900 mt-0.5"><?= e($order['customer_name'] ?? 'Guest Customer') ?></h3>
                             <p class="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
                                 <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z"/></svg>
@@ -100,6 +115,24 @@
                             </span>
                         </div>
                     </div>
+
+                    <?php if (!empty($order['is_preorder']) && !empty($order['preorder_deadline'])): ?>
+                        <?php
+                            $deadlineTs = strtotime($order['preorder_deadline']);
+                            $isUrgent = $deadlineTs !== false && $deadlineTs <= strtotime('+24 hours');
+                        ?>
+                        <div class="mb-4 px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 <?= $isUrgent ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-purple-50 border-purple-200 text-purple-900' ?>">
+                            <span class="font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                                Pre-Order Deadline
+                            </span>
+                            <span class="font-extrabold">
+                                <?= $deadlineTs !== false ? e(date('M d, Y · g:i A', $deadlineTs)) : e($order['preorder_deadline']) ?>
+                            </span>
+                        </div>
+                    <?php endif; ?>
 
                     <!-- Items -->
                     <div class="mb-4">
@@ -138,6 +171,29 @@
 
                 <!-- Workflow Progression -->
                 <div class="pt-4 border-t border-amber-100 mt-2">
+                    <?php
+                        $pa = $order['preorder_accepted'] ?? null;
+                        $isPreorderPendingReview = !empty($order['is_preorder']) && $pa === null && $st === 1;
+                    ?>
+                    <?php if ($isPreorderPendingReview): ?>
+                        <div class="space-y-2">
+                            <div class="flex items-center gap-2">
+                                <form action="<?= url('/baker/orders/accept-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="flex-1">
+                                    <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
+                                    <button type="submit" class="w-full bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        Verify &amp; Accept
+                                    </button>
+                                </form>
+                                <button type="button"
+                                        onclick="openDeclinePreOrderModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?: ('#' . $order['id']))) ?>')"
+                                        class="bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold py-2.5 px-4 rounded-xl text-xs transition cursor-pointer">
+                                    Decline
+                                </button>
+                            </div>
+                            <p class="text-[11px] text-center text-stone-500">Customer will be prompted to pay via GCash once accepted.</p>
+                        </div>
+                    <?php else: ?>
                     <form action="<?= url('/baker/orders/status') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="flex flex-wrap items-center justify-between gap-2 baker-order-status-form">
                         <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
                         <div class="flex-grow">
@@ -177,11 +233,60 @@
                             <?php endforeach; ?>
                         </select>
                     </form>
+                    <?php endif; ?>
                 </div>
             </div>
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
+
+<!-- In-Page Decline Pre-Order Modal -->
+<div id="declinePreOrderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <h3 class="text-base font-bold text-stone-900">Decline Pre-Order <span id="declineModalOrderLabel" class="font-mono text-rose-700"></span></h3>
+            <button type="button" onclick="closeDeclinePreOrderModal()" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>
+        </div>
+        <form action="<?= url('/baker/orders/decline-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="space-y-3">
+            <div data-ajax-alert class="hidden"></div>
+            <input type="hidden" name="order_id" id="declineModalOrderId" value="0">
+            <div>
+                <label class="block text-xs font-semibold text-stone-600 uppercase mb-1.5">Quick Reasons</label>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Date/time fully booked</button>
+                    <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Schedule unavailable</button>
+                    <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Insufficient ingredients</button>
+                </div>
+            </div>
+            <div>
+                <label for="declineModalReason" class="block text-xs font-semibold text-stone-600 uppercase mb-1">Reason for Customer (Optional)</label>
+                <textarea id="declineModalReason" name="decline_reason" rows="3" maxlength="300"
+                          placeholder="Let the customer know why this pre-order was declined..."
+                          class="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-600 resize-none"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button type="button" onclick="closeDeclinePreOrderModal()" class="px-4 py-2 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" data-loading-text="Declining..." class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow cursor-pointer">
+                    Confirm Decline
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openDeclinePreOrderModal(orderId, label) {
+    document.getElementById('declineModalOrderId').value = orderId;
+    document.getElementById('declineModalOrderLabel').textContent = label || ('#' + orderId);
+    document.getElementById('declineModalReason').value = '';
+    document.getElementById('declinePreOrderModal').classList.remove('hidden');
+}
+function closeDeclinePreOrderModal() {
+    document.getElementById('declinePreOrderModal').classList.add('hidden');
+}
+</script>
 
 <?php require_once dirname(__DIR__) . '/layouts/baker_footer.php'; ?>
 

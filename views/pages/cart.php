@@ -71,7 +71,7 @@
                                 </div>
                                 <div x-show="isItemOverStock(item)" x-cloak class="mt-2 flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-950">
                                     <span>Only <strong x-text="maxQtyFor(item)"></strong> in stock. You can pre-order more!</span>
-                                    <a :href="'<?= url('/contact') ?>?item=' + encodeURIComponent((item.name || 'Item') + ' (Pre-order)')"
+                                    <a :href="'<?= url('/preorder') ?>?product_id=' + (item.product_id || 0) + '&qty=' + (parseInt(item.qty, 10) || 1)"
                                        class="font-bold text-amber-800 hover:text-amber-950 underline whitespace-nowrap">
                                         Pre-Order
                                     </a>
@@ -333,35 +333,37 @@ function cartPage() {
         removeItem(index) {
             const item = this.items[index];
             if (!item) return;
-            if (!confirm('Are you sure you want to remove "' + (item.name || 'this item') + '" from your cart?')) return;
-            $.ajax({
-                url: '<?= url('/cart/remove') ?>',
-                method: 'POST',
-                contentType: 'application/json',
-                dataType: 'json',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
-                data: JSON.stringify({ cart_id: item.id })
-            }).done((res) => {
-                if (res && res.success) {
-                    this.items = normalize(res.items);
-                    window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
-                }
-            });
+            window.showConfirmModal('Are you sure you want to remove "' + (item.name || 'this item') + '" from your cart?', () => {
+                $.ajax({
+                    url: '<?= url('/cart/remove') ?>',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                    data: JSON.stringify({ cart_id: item.id })
+                }).done((res) => {
+                    if (res && res.success) {
+                        this.items = normalize(res.items);
+                        window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
+                    }
+                });
+            }, 'Yes, Remove');
         },
 
         clearCart() {
-            if (!confirm('Are you sure you want to clear your entire cart?')) return;
-            $.ajax({
-                url: '<?= url('/cart/clear') ?>',
-                method: 'POST',
-                dataType: 'json',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-            }).done((res) => {
-                if (res && res.success) {
-                    this.items = [];
-                    window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
-                }
-            });
+            window.showConfirmModal('Are you sure you want to clear your entire cart?', () => {
+                $.ajax({
+                    url: '<?= url('/cart/clear') ?>',
+                    method: 'POST',
+                    dataType: 'json',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                }).done((res) => {
+                    if (res && res.success) {
+                        this.items = [];
+                        window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
+                    }
+                });
+            }, 'Yes, Clear Cart');
         },
 
         subtotal() {

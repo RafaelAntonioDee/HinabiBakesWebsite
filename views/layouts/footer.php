@@ -31,49 +31,6 @@
         </div>
     </footer>
 
-    <div id="global-toast-container" class="fixed top-20 right-4 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
-
-    <script>
-    window.showNotification = function(message, type = 'error') {
-        const container = document.getElementById('global-toast-container');
-        if (!container) return;
-
-        const isSuccess = type === 'success';
-        const toast = document.createElement('div');
-        toast.setAttribute('role', 'alert');
-        toast.className = 'pointer-events-auto p-4 rounded-xl text-sm font-medium shadow-lg border flex items-start justify-between gap-3 transition-all duration-200 ' +
-            (isSuccess
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-700');
-
-        const left = document.createElement('div');
-        left.className = 'flex items-start gap-2.5 min-w-0';
-        left.innerHTML = isSuccess
-            ? '<svg class="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
-            : '<svg class="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>';
-
-        const textSpan = document.createElement('span');
-        textSpan.className = 'whitespace-pre-line';
-        textSpan.textContent = message;
-        left.appendChild(textSpan);
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = (isSuccess ? 'text-emerald-700 hover:text-emerald-900' : 'text-rose-700 hover:text-rose-900') + ' font-bold leading-none cursor-pointer flex-shrink-0';
-        closeBtn.innerHTML = '&times;';
-        closeBtn.onclick = function() { toast.remove(); };
-
-        toast.appendChild(left);
-        toast.appendChild(closeBtn);
-        container.appendChild(toast);
-
-        setTimeout(function() {
-            toast.classList.add('opacity-0');
-            setTimeout(function() { toast.remove(); }, 200);
-        }, 4500);
-    };
-    </script>
-
     <script src="<?= asset('assets/js/main.js') ?>?v=<?= time() ?>"></script>
 </body>
 </html>

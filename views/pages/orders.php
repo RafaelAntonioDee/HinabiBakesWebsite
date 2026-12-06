@@ -74,7 +74,21 @@
     $tabGroups = array_map(fn($t) => $t['ids'], $tabs);
 ?>
 <main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full"
-      x-data="{ tab: 'all', groups: <?= e(json_encode($tabGroups)) ?>, counts: <?= e(json_encode($tabCounts)) ?> }">
+      x-data="{
+          tab: 'all',
+          groups: <?= e(json_encode($tabGroups)) ?>,
+          counts: <?= e(json_encode($tabCounts)) ?>,
+          gcashModalOpen: false,
+          gcashOrderId: 0,
+          gcashOrderNumber: '',
+          gcashAmount: '0.00',
+          openGcashModal(id, orderNumber, amount) {
+              this.gcashOrderId = id;
+              this.gcashOrderNumber = orderNumber;
+              this.gcashAmount = amount;
+              this.gcashModalOpen = true;
+          }
+      }">
 
     <div class="text-center max-w-2xl mx-auto mb-8 space-y-2">
         <h1 class="text-3xl md:text-4xl font-extrabold text-amber-950">My Orders</h1>
@@ -200,6 +214,16 @@
                     <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-amber-50">
                         <div class="flex flex-wrap items-center gap-2 min-w-0">
                             <h3 class="text-sm font-bold text-gray-900 truncate"><?= e($order['order_number'] ?? ('#' . ($order['id'] ?? ''))) ?></h3>
+                            <?php if (!empty($order['is_preorder'])): ?>
+                                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                                    Pre-Order
+                                </span>
+                                <?php if (!empty($order['preorder_deadline'])): ?>
+                                    <span class="text-[11px] font-semibold text-purple-800">
+                                        Deadline: <?= e(date('M d, Y, g:i A', strtotime($order['preorder_deadline']))) ?>
+                                    </span>
+                                <?php endif; ?>
+                            <?php endif; ?>
                             <?php if (!empty($order['payment_type_name'])): ?>
                                 <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-stone-100 text-stone-700">
                                     <?= e($order['payment_type_name']) ?><?= !empty($order['payment_status_name']) ? ' · ' . e($order['payment_status_name']) : '' ?>
@@ -224,6 +248,16 @@
                                     <strong>Order Note:</strong> <?= e($order['customer_note']) ?>
                                 </span>
                             <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php
+                        $paHeader = $order['preorder_accepted'] ?? null;
+                        $isDeclinedHeader = !empty($order['is_preorder']) && ($paHeader === false || $paHeader === 0 || $paHeader === '0' || $paHeader === 'f' || $paHeader === 'false');
+                    ?>
+                    <?php if ($isDeclinedHeader && !empty($order['decline_reason'])): ?>
+                        <div class="px-5 py-2.5 bg-rose-50 border-b border-rose-100 text-xs text-rose-800">
+                            <strong>Decline Reason:</strong> <?= e($order['decline_reason']) ?>
                         </div>
                     <?php endif; ?>
 
@@ -267,13 +301,47 @@
                                 Total <?= $itemCount ?> item<?= $itemCount === 1 ? '' : 's' ?>:
                                 <span class="text-amber-800 font-extrabold text-lg">₱<?= number_format((float)($order['total_amount'] ?? 0), 2) ?></span>
                             </p>
+                            <?php if (!empty($order['is_preorder'])): ?>
+                                <?php
+                                    $pa = $order['preorder_accepted'] ?? null;
+                                    $isDeclined = ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
+                                    $isAccepted = ($pa === true || $pa === 1 || $pa === '1' || $pa === 't' || $pa === 'true');
+                                    $isPaid = ((int)($order['payment_status_id'] ?? 3) === 2);
+                                ?>
+                                <?php if ($isDeclined): ?>
+                                    <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+                                        Declined by Bakery
+                                    </span>
+                                    <?php if (!empty($reorder)): ?>
+                                        <a href="<?= url('/preorder') ?>?product_id=<?= (int)($reorder[0]['productId'] ?? 0) ?>&qty=<?= (int)($reorder[0]['quantity'] ?? 1) ?>"
+                                           class="px-4 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold shadow transition">
+                                            Order Again
+                                        </a>
+                                    <?php endif; ?>
+                                <?php elseif (!$isAccepted): ?>
+                                    <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                                        Awaiting Baker/Admin Acceptance
+                                    </span>
+                                <?php elseif (!$isPaid): ?>
+                                    <button type="button"
+                                            @click="openGcashModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?? ('#' . $order['id']))) ?>', '<?= number_format((float)($order['total_amount'] ?? 0), 2) ?>')"
+                                            class="px-4 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow transition cursor-pointer">
+                                        Pay via GCash
+                                    </button>
+                                <?php else: ?>
+                                    <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+                                        Paid<?= !empty($order['transaction_number']) ? ' · Ref: ' . e($order['transaction_number']) : '' ?>
+                                    </span>
+                                <?php endif; ?>
+                            <?php endif; ?>
                             <?php if ($statusId === 1): ?>
+                                <?php $isDeclinedBtn = !empty($isDeclinedHeader); ?>
                                 <form action="<?= url('/orders/cancel') ?>" method="POST"
-                                      onsubmit="return confirm('Are you sure you want to cancel this pending order?');">
+                                      onsubmit="event.preventDefault(); const f = this; window.showConfirmModal('<?= $isDeclinedBtn ? 'Are you sure you want to remove this declined order?' : 'Are you sure you want to cancel this pending order?' ?>', function() { f.submit(); }, '<?= $isDeclinedBtn ? 'Yes, Remove Order' : 'Yes, Cancel Order' ?>');">
                                     <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
                                     <button type="submit"
                                             class="px-4 py-1.5 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition cursor-pointer">
-                                        Cancel Order
+                                        <?= $isDeclinedBtn ? 'Remove Order' : 'Cancel Order' ?>
                                     </button>
                                 </form>
                             <?php endif; ?>
@@ -292,4 +360,37 @@
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
+
+    <!-- GCash Payment Modal for Accepted Pre-Orders -->
+    <div x-show="gcashModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
+        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-amber-100 pb-3">
+                <h3 class="text-lg font-bold text-amber-950">Pay Pre-Order via GCash</h3>
+                <button type="button" @click="gcashModalOpen = false" class="text-gray-400 hover:text-gray-600 text-xl leading-none cursor-pointer">&times;</button>
+            </div>
+            <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 space-y-1">
+                <p><strong>Order:</strong> <span x-text="gcashOrderNumber"></span></p>
+                <p><strong>Amount Due:</strong> <span class="font-bold text-sm" x-text="'₱' + gcashAmount"></span></p>
+                <p class="text-[11px] text-purple-700 pt-1">Your pre-order has been accepted! Send your GCash payment and enter the reference number below.</p>
+            </div>
+            <form action="<?= url('/orders/pay-gcash') ?>" method="POST" data-ajax="true" class="space-y-4">
+                <div data-ajax-alert class="hidden"></div>
+                <input type="hidden" name="order_id" :value="gcashOrderId">
+                <div>
+                    <label for="gcash_tx_number" class="block text-xs font-semibold text-gray-600 uppercase mb-1">GCash Reference Number</label>
+                    <input type="text" id="gcash_tx_number" name="transaction_number" required minlength="4" maxlength="100"
+                           placeholder="e.g. 901234567890"
+                           class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-700">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="gcashModalOpen = false" class="px-4 py-2 border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" data-loading-text="Submitting..." class="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-lg text-xs font-bold shadow cursor-pointer">
+                        Submit Payment
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </main>

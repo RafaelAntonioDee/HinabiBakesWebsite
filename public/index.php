@@ -16,6 +16,7 @@ use App\Controllers\AuthController;
 use App\Controllers\ProfileController;
 use App\Controllers\CartController;
 use App\Controllers\CheckoutController;
+use App\Controllers\PreOrderController;
 use App\Controllers\OrderController;
 use App\Controllers\BakerController;
 use App\Controllers\AdminController;
@@ -57,20 +58,25 @@ $router->post('/cart/remove', [CartController::class, 'remove']);
 $router->post('/cart/clear', [CartController::class, 'clear']);
 $router->get('/cart/json', [CartController::class, 'getCartJson']);
 
-// 6. Checkout Routes
+// 6. Checkout & Pre-Order Routes
 $router->get('/checkout', [CheckoutController::class, 'index']);
 $router->post('/checkout', [CheckoutController::class, 'placeOrder']);
+$router->get('/preorder', [PreOrderController::class, 'index']);
+$router->post('/preorder', [PreOrderController::class, 'placePreOrder']);
 
 // 7. Order Routes
 $router->get('/orders', [OrderController::class, 'index']);
 $router->get('/orders/show', [OrderController::class, 'show']);
 $router->post('/orders/cancel', [OrderController::class, 'cancel']);
+$router->post('/orders/pay-gcash', [OrderController::class, 'payGcash']);
 
 // 8. Baker Kitchen Routes (RBAC: Baker & Admin)
 $router->get('/baker', [BakerController::class, 'index']);
 $router->get('/baker/dashboard/live', [BakerController::class, 'liveData']);
 $router->get('/baker/orders', [BakerController::class, 'orders']);
 $router->post('/baker/orders/status', [BakerController::class, 'updateOrderStatus']);
+$router->post('/baker/orders/accept-preorder', [BakerController::class, 'acceptPreOrder']);
+$router->post('/baker/orders/decline-preorder', [BakerController::class, 'declinePreOrder']);
 $router->get('/baker/inventory', [BakerController::class, 'inventory']);
 $router->post('/baker/inventory/toggle', [BakerController::class, 'toggleStock']);
 $router->post('/baker/inventory/add-stock', [BakerController::class, 'addStock']);
@@ -83,6 +89,8 @@ $router->post('/admin/users/create', [AdminController::class, 'createUser']);
 $router->post('/admin/users/delete', [AdminController::class, 'deleteUser']);
 $router->get('/admin/orders', [AdminController::class, 'orders']);
 $router->post('/admin/orders/status', [AdminController::class, 'updateOrderStatus']);
+$router->post('/admin/orders/accept-preorder', [AdminController::class, 'acceptPreOrder']);
+$router->post('/admin/orders/decline-preorder', [AdminController::class, 'declinePreOrder']);
 $router->get('/admin/products', [AdminController::class, 'products']);
 $router->post('/admin/products/save', [AdminController::class, 'saveProduct']);
 $router->post('/admin/products/delete', [AdminController::class, 'deleteProduct']);

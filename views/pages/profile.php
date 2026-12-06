@@ -302,33 +302,33 @@ function setDefaultAddress(addressId) {
         if (data.success) {
             window.location.reload();
         } else {
-            alert(data.error || 'Could not update default address.');
+            if (window.showNotification) window.showNotification(data.error || 'Could not update default address.', 'error');
         }
     })
     .fail(function() {
-        alert('Could not connect to server.');
+        if (window.showNotification) window.showNotification('Could not connect to server.', 'error');
     });
 }
 
 function deleteSavedAddress(addressId) {
-    if (!confirm('Are you sure you want to delete this delivery address?')) return;
-
-    $.ajax({
-        url: <?= json_encode(url('/api/address/delete'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
-        method: 'POST',
-        contentType: 'application/json',
-        dataType: 'json',
-        data: JSON.stringify({ id: addressId })
-    })
-    .done(function(data) {
-        if (data.success) {
-            window.location.reload();
-        } else {
-            alert(data.error || 'Could not delete address.');
-        }
-    })
-    .fail(function() {
-        alert('Could not connect to server.');
-    });
+    window.showConfirmModal('Are you sure you want to delete this delivery address?', function() {
+        $.ajax({
+            url: <?= json_encode(url('/api/address/delete'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
+            method: 'POST',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: JSON.stringify({ id: addressId })
+        })
+        .done(function(data) {
+            if (data.success) {
+                window.location.reload();
+            } else {
+                if (window.showNotification) window.showNotification(data.error || 'Could not delete address.', 'error');
+            }
+        })
+        .fail(function() {
+            if (window.showNotification) window.showNotification('Could not connect to server.', 'error');
+        });
+    }, 'Yes, Delete');
 }
 </script>

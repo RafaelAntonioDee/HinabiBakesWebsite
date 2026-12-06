@@ -307,6 +307,78 @@ class AdminController extends Controller {
     }
 
     /**
+     * Decline a pre-order (sets preorder_accepted = FALSE)
+     */
+    public function declinePreOrder(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        $reason = trim((string)($_POST['decline_reason'] ?? ''));
+        if ($orderId <= 0) {
+            $err = 'Invalid pre-order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/admin/orders');
+            return;
+        }
+
+        $declined = $this->orderModel->declinePreOrder($orderId, $reason);
+        if ($declined) {
+            $msg = "Pre-order #{$orderId} has been declined.";
+            $detail = $reason !== '' ? "Declined pre-order #{$orderId} (Reason: {$reason})" : "Declined pre-order #{$orderId}";
+            $this->auditLog->log('Declined Pre-Order', 'order', $orderId, $detail);
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/admin/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not decline pre-order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/admin/orders');
+    }
+
+    /**
+     * Accept/verify a pre-order so the customer can proceed to GCash payment
+     */
+    public function acceptPreOrder(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        if ($orderId <= 0) {
+            $err = 'Invalid pre-order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/admin/orders');
+            return;
+        }
+
+        $accepted = $this->orderModel->acceptPreOrder($orderId);
+        if ($accepted) {
+            $msg = "Pre-order #{$orderId} accepted! Customer can now complete GCash payment.";
+            $this->auditLog->log('Accepted Pre-Order', 'order', $orderId, "Verified and accepted pre-order #{$orderId}");
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/admin/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not accept pre-order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/admin/orders');
+    }
+
+    /**
      * Menu & Product Catalog Management
      */
     public function products(): void {

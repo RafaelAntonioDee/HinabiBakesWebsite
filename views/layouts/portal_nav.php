@@ -415,3 +415,104 @@ window.openLogoutConfirmModal = function(e) {
     </div>
 </div>
 <?php endif; ?>
+
+<!-- Global In-Page Confirm Modal & Toast Notifications (Storefront, Baker, Admin) -->
+<div id="global-toast-container" class="fixed top-20 right-4 z-[90] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+<div id="global-confirm-modal" class="hidden fixed inset-0 z-[85] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="global-confirm-title">
+    <div id="global-confirm-backdrop" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm"></div>
+    <div class="flex min-h-full items-center justify-center p-4 text-center">
+        <div class="relative w-full max-w-sm rounded-2xl bg-white p-6 text-left shadow-2xl border border-amber-200/80">
+            <h3 id="global-confirm-title" class="text-lg font-bold text-amber-950">Please Confirm</h3>
+            <p id="global-confirm-message" class="mt-2 text-sm text-gray-600"></p>
+            <div class="mt-6 flex items-center justify-end gap-3">
+                <button type="button" id="global-confirm-cancel"
+                        class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-xl transition cursor-pointer">
+                    Cancel
+                </button>
+                <button type="button" id="global-confirm-ok"
+                        class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                    Yes, Continue
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+window.showNotification = window.showNotification || function(message, type = 'error') {
+    const container = document.getElementById('global-toast-container');
+    if (!container) return;
+
+    const isSuccess = type === 'success';
+    const toast = document.createElement('div');
+    toast.setAttribute('role', 'alert');
+    toast.className = 'pointer-events-auto p-4 rounded-xl text-sm font-medium shadow-lg border flex items-start justify-between gap-3 transition-all duration-200 ' +
+        (isSuccess
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-rose-50 border-rose-200 text-rose-700');
+
+    const left = document.createElement('div');
+    left.className = 'flex items-start gap-2.5 min-w-0';
+    left.innerHTML = isSuccess
+        ? '<svg class="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+        : '<svg class="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>';
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'whitespace-pre-line';
+    textSpan.textContent = message;
+    left.appendChild(textSpan);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = (isSuccess ? 'text-emerald-700 hover:text-emerald-900' : 'text-rose-700 hover:text-rose-900') + ' font-bold leading-none cursor-pointer flex-shrink-0';
+    closeBtn.innerHTML = '&times;';
+    closeBtn.onclick = function() { toast.remove(); };
+
+    toast.appendChild(left);
+    toast.appendChild(closeBtn);
+    container.appendChild(toast);
+
+    setTimeout(function() {
+        toast.classList.add('opacity-0');
+        setTimeout(function() { toast.remove(); }, 200);
+    }, 4500);
+};
+
+window.showConfirmModal = function(message, onConfirm, confirmLabel) {
+    const modal = document.getElementById('global-confirm-modal');
+    const msgEl = document.getElementById('global-confirm-message');
+    const okBtn = document.getElementById('global-confirm-ok');
+    const cancelBtn = document.getElementById('global-confirm-cancel');
+    const backdrop = document.getElementById('global-confirm-backdrop');
+    if (!modal || !msgEl || !okBtn || !cancelBtn) {
+        if (typeof onConfirm === 'function') onConfirm();
+        return;
+    }
+
+    msgEl.textContent = message || 'Are you sure?';
+    okBtn.textContent = confirmLabel || 'Yes, Continue';
+    modal.classList.remove('hidden');
+
+    const cleanup = () => {
+        modal.classList.add('hidden');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        if (backdrop) backdrop.onclick = null;
+        document.removeEventListener('keydown', onEsc);
+    };
+
+    const onEsc = (e) => {
+        if (e.key === 'Escape') cleanup();
+    };
+
+    cancelBtn.onclick = cleanup;
+    if (backdrop) backdrop.onclick = cleanup;
+    document.addEventListener('keydown', onEsc);
+
+    okBtn.onclick = function() {
+        cleanup();
+        if (typeof onConfirm === 'function') onConfirm();
+    };
+};
+</script>

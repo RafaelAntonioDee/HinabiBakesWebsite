@@ -253,7 +253,7 @@ function deliveryAddressModalManager() {
                         }
                         this.reverseGeocode(newLat, newLng);
                     } else {
-                        alert('Location not found. Please try entering a different landmark or city.');
+                        if (window.showNotification) window.showNotification('Location not found. Please try entering a different landmark or city.', 'error');
                     }
                 })
                 .catch(err => {
@@ -266,7 +266,7 @@ function deliveryAddressModalManager() {
 
         useCurrentLocation() {
             if (!navigator.geolocation) {
-                alert('Geolocation is not supported by your browser.');
+                if (window.showNotification) window.showNotification('Geolocation is not supported by your browser.', 'error');
                 return;
             }
 
@@ -287,7 +287,7 @@ function deliveryAddressModalManager() {
                 },
                 (error) => {
                     console.warn('Geolocation error:', error);
-                    alert('Unable to retrieve your location. Please check browser permissions.');
+                    if (window.showNotification) window.showNotification('Unable to retrieve your location. Please check browser permissions.', 'error');
                     this.isLocating = false;
                 },
                 { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }

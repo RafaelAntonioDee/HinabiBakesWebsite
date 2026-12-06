@@ -109,7 +109,30 @@
                                     <?= e($order['status_name'] ?? 'Pending') ?>
                                 </span>
                             </td>
-                            <td class="px-5 py-3 text-right">
+                            <td class="px-5 py-3 text-right space-x-1.5 whitespace-nowrap">
+                                <?php
+                                    $pa = $order['preorder_accepted'] ?? null;
+                                    $isDeclined = !empty($order['is_preorder']) && ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
+                                    $isPendingReview = !empty($order['is_preorder']) && $pa === null && $st === 1;
+                                ?>
+                                <?php if ($isDeclined): ?>
+                                    <span class="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-rose-100 text-rose-700 border border-rose-200"
+                                          title="<?= e($order['decline_reason'] ?? '') ?>">
+                                        Declined
+                                    </span>
+                                <?php elseif ($isPendingReview): ?>
+                                    <form action="<?= url('/admin/orders/accept-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="inline-block">
+                                        <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
+                                        <button type="submit" class="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold transition cursor-pointer">
+                                            Accept
+                                        </button>
+                                    </form>
+                                    <button type="button"
+                                            onclick="openAdminDeclineModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?: ('#' . $order['id']))) ?>')"
+                                            class="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-bold transition cursor-pointer">
+                                        Decline
+                                    </button>
+                                <?php else: ?>
                                 <form action="<?= url('/admin/orders/status') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="inline-block admin-order-status-form">
                                     <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
                                     <select name="status_id" onchange="$(this.form).trigger('submit')"
@@ -122,6 +145,7 @@
                                         <?php endforeach; ?>
                                     </select>
                                 </form>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -131,7 +155,52 @@
     </div>
 </div>
 
+<!-- In-Page Admin Decline Pre-Order Modal -->
+<div id="adminDeclineModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <h3 class="text-base font-bold text-stone-900">Decline Pre-Order <span id="adminDeclineOrderLabel" class="font-mono text-rose-700"></span></h3>
+            <button type="button" onclick="closeAdminDeclineModal()" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>
+        </div>
+        <form action="<?= url('/admin/orders/decline-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="space-y-3">
+            <div data-ajax-alert class="hidden"></div>
+            <input type="hidden" name="order_id" id="adminDeclineOrderId" value="0">
+            <div>
+                <label class="block text-xs font-semibold text-stone-600 uppercase mb-1.5">Quick Reasons</label>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Date/time fully booked</button>
+                    <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Schedule unavailable</button>
+                    <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Insufficient ingredients</button>
+                </div>
+            </div>
+            <div>
+                <label for="adminDeclineReason" class="block text-xs font-semibold text-stone-600 uppercase mb-1">Reason for Customer (Optional)</label>
+                <textarea id="adminDeclineReason" name="decline_reason" rows="3" maxlength="300"
+                          placeholder="Let the customer know why this pre-order was declined..."
+                          class="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-600 resize-none"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button type="button" onclick="closeAdminDeclineModal()" class="px-4 py-2 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" data-loading-text="Declining..." class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow cursor-pointer">
+                    Confirm Decline
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+function openAdminDeclineModal(orderId, label) {
+    document.getElementById('adminDeclineOrderId').value = orderId;
+    document.getElementById('adminDeclineOrderLabel').textContent = label || ('#' + orderId);
+    document.getElementById('adminDeclineReason').value = '';
+    document.getElementById('adminDeclineModal').classList.remove('hidden');
+}
+function closeAdminDeclineModal() {
+    document.getElementById('adminDeclineModal').classList.add('hidden');
+}
 $(document).ready(function() {
     const badgeStyles = {
         1: 'bg-amber-100 text-amber-800 border-amber-200',

@@ -112,15 +112,8 @@ $(document).ready(function() {
         $input.next('[data-field-error]').remove();
     });
 
-    $(document).on('submit', 'form[data-ajax="true"]', function(e) {
-        e.preventDefault();
-        const $form = $(this);
+    function executeAjaxFormSubmit($form) {
         if ($form.data('submitting')) return;
-
-        const confirmMsg = $form.data('confirm');
-        if (confirmMsg && !window.confirm(confirmMsg)) {
-            return;
-        }
 
         clearFieldErrors($form);
 
@@ -181,5 +174,21 @@ $(document).ready(function() {
             $form.data('submitting', false);
             $submitBtn.prop('disabled', false).removeClass('opacity-60 cursor-not-allowed').text(originalBtnText);
         });
+    }
+
+    $(document).on('submit', 'form[data-ajax="true"]', function(e) {
+        e.preventDefault();
+        const $form = $(this);
+        if ($form.data('submitting')) return;
+
+        const confirmMsg = $form.data('confirm');
+        if (confirmMsg) {
+            window.showConfirmModal(confirmMsg, function() {
+                executeAjaxFormSubmit($form);
+            });
+            return;
+        }
+
+        executeAjaxFormSubmit($form);
     });
 });

@@ -232,6 +232,7 @@ class Order extends Model {
                 JOIN products p ON oi.product_id = p.id
                 LEFT JOIN product_categories pc ON p.category_id = pc.id
                 WHERE o.status IN (1, 2)
+                  AND NOT (o.is_preorder = TRUE AND o.preorder_accepted IS FALSE)
                 GROUP BY p.id, p.name, pc.category_name
                 ORDER BY total_needed DESC";
         try {
@@ -252,24 +253,24 @@ class Order extends Model {
         $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
         $period = strtolower(trim((string)($period ?? 'all')));
 
-        $where = '';
+        $baseFilter = "NOT (is_preorder = TRUE AND preorder_accepted IS FALSE)";
         if ($isPgsql) {
             $localCreated = "(created_at AT TIME ZONE 'Asia/Manila')";
             $localNow = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')";
             $where = match ($period) {
-                'today' => " WHERE {$localCreated}::date = {$localNow}::date",
-                'week'  => " WHERE DATE_TRUNC('week', {$localCreated}) = DATE_TRUNC('week', {$localNow})",
-                'month' => " WHERE DATE_TRUNC('month', {$localCreated}) = DATE_TRUNC('month', {$localNow})",
-                'year'  => " WHERE DATE_TRUNC('year', {$localCreated}) = DATE_TRUNC('year', {$localNow})",
-                default => '',
+                'today' => " WHERE {$baseFilter} AND {$localCreated}::date = {$localNow}::date",
+                'week'  => " WHERE {$baseFilter} AND DATE_TRUNC('week', {$localCreated}) = DATE_TRUNC('week', {$localNow})",
+                'month' => " WHERE {$baseFilter} AND DATE_TRUNC('month', {$localCreated}) = DATE_TRUNC('month', {$localNow})",
+                'year'  => " WHERE {$baseFilter} AND DATE_TRUNC('year', {$localCreated}) = DATE_TRUNC('year', {$localNow})",
+                default => " WHERE {$baseFilter}",
             };
         } else {
             $where = match ($period) {
-                'today' => " WHERE DATE(created_at) = CURDATE()",
-                'week'  => " WHERE YEARWEEK(created_at, 1) = YEARWEEK(CURDATE(), 1)",
-                'month' => " WHERE YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE())",
-                'year'  => " WHERE YEAR(created_at) = YEAR(CURDATE())",
-                default => '',
+                'today' => " WHERE {$baseFilter} AND DATE(created_at) = CURDATE()",
+                'week'  => " WHERE {$baseFilter} AND YEARWEEK(created_at, 1) = YEARWEEK(CURDATE(), 1)",
+                'month' => " WHERE {$baseFilter} AND YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE())",
+                'year'  => " WHERE {$baseFilter} AND YEAR(created_at) = YEAR(CURDATE())",
+                default => " WHERE {$baseFilter}",
             };
         }
 
@@ -505,11 +506,138 @@ class Order extends Model {
     }
 
     /**
+     * Create a Pre-Order with a target deadline (does not deduct ready stock).
+     *
+     * @return array{success: bool, order_id?: int, order_number?: string, total?: float, error?: string}
+     */
+    public function createPreOrder(
+        int $userId,
+        int $addressId,
+        array $items,
+        string $preorderDeadline,
+        int $paymentTypeId = 1,
+        float $deliveryFee = 0.00,
+        ?string $customerNote = null
+    ): array {
+        $db = $this->getDb();
+        $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+
+        try {
+            $db->beginTransaction();
+
+            $qtyByProduct = [];
+            foreach ($items as $item) {
+                $pid = (int)($item['product_id'] ?? $item['id'] ?? 0);
+                $qty = max(1, min(200, (int)($item['quantity'] ?? $item['qty'] ?? 1)));
+                if ($pid > 0) {
+                    $qtyByProduct[$pid] = ($qtyByProduct[$pid] ?? 0) + $qty;
+                }
+            }
+
+            if (empty($qtyByProduct)) {
+                $db->rollBack();
+                return ['success' => false, 'error' => 'Please select at least one item to pre-order.'];
+            }
+
+            $productIds = array_keys($qtyByProduct);
+            $placeholders = implode(',', array_fill(0, count($productIds), '?'));
+            $prodStmt = $db->prepare("SELECT id, name, price, is_active FROM products WHERE id IN ({$placeholders})");
+            $prodStmt->execute($productIds);
+            $products = [];
+            foreach ($prodStmt->fetchAll(PDO::FETCH_ASSOC) as $pRow) {
+                $products[(int)$pRow['id']] = $pRow;
+            }
+
+            $subtotal = 0.0;
+            foreach ($qtyByProduct as $pid => $qty) {
+                $prod = $products[$pid] ?? null;
+                if (!$prod || empty($prod['is_active'])) {
+                    $db->rollBack();
+                    $itemName = $prod['name'] ?? 'An item';
+                    return ['success' => false, 'error' => "{$itemName} is no longer available for pre-order."];
+                }
+                $subtotal += (float)$prod['price'] * $qty;
+            }
+
+            $subtotal = round($subtotal, 2);
+            if ($subtotal < 100.00) {
+                $db->rollBack();
+                return ['success' => false, 'error' => 'Minimum pre-order amount is ₱100.00.'];
+            }
+
+            $totalAmount = round($subtotal + $deliveryFee, 2);
+            $orderNumber = 'HB-PO-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+            $note = trim((string)($customerNote ?? ''));
+
+            // 1. Payment record (COD -> 1, GCash -> 3 Pending)
+            $paymentStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod'])
+                ? self::PAYMENT_STATUS_COD
+                : self::PAYMENT_STATUS_PENDING;
+            $paySql = "INSERT INTO payments (payment_type, payment_status) VALUES (:payment_type, :payment_status)";
+            if ($isPgsql) {
+                $paySql .= " RETURNING id";
+            }
+            $payStmt = $db->prepare($paySql);
+            $payStmt->execute([
+                ':payment_type'   => $paymentTypeId,
+                ':payment_status' => $paymentStatusId,
+            ]);
+            $paymentId = $isPgsql ? (int)$payStmt->fetchColumn() : (int)$db->lastInsertId();
+
+            // 2. Order record (status = 1 Pending, is_preorder = true, preorder_deadline = :deadline)
+            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, is_preorder, preorder_deadline, created_at)
+                       VALUES (:order_number, :user_id, :address_id, 1, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, TRUE, :preorder_deadline, CURRENT_TIMESTAMP)";
+            if ($isPgsql) {
+                $ordSql .= " RETURNING id";
+            }
+            $ordStmt = $db->prepare($ordSql);
+            $ordStmt->bindValue(':order_number', $orderNumber);
+            $ordStmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':address_id', $addressId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':subtotal', $subtotal);
+            $ordStmt->bindValue(':delivery_fee', $deliveryFee);
+            $ordStmt->bindValue(':total_amount', $totalAmount);
+            $ordStmt->bindValue(':payment_id', $paymentId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':customer_note', $note === '' ? null : $note, $note === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $ordStmt->bindValue(':preorder_deadline', $preorderDeadline);
+            $ordStmt->execute();
+            $orderId = $isPgsql ? (int)$ordStmt->fetchColumn() : (int)$db->lastInsertId();
+
+            // 3. Order items
+            $itemStmt = $db->prepare("INSERT INTO order_items (order_id, product_id, quantity) VALUES (:order_id, :product_id, :quantity)");
+            foreach ($qtyByProduct as $pid => $qty) {
+                $itemStmt->execute([
+                    ':order_id'   => $orderId,
+                    ':product_id' => $pid,
+                    ':quantity'   => $qty,
+                ]);
+            }
+
+            $db->commit();
+
+            return [
+                'success'      => true,
+                'order_id'     => $orderId,
+                'order_number' => $orderNumber,
+                'total'        => $totalAmount,
+            ];
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Error creating pre-order for user {$userId}: " . $e->getMessage());
+            return ['success' => false, 'error' => 'Failed to schedule pre-order: ' . $e->getMessage()];
+        }
+    }
+
+    /**
      * Get all orders belonging to a specific user
      */
     public function findByUser(int|string $userId): array {
         $sql = "SELECT o.*, os.status AS status_name,
                        pt.type AS payment_type_name,
+                       pay.payment_status AS payment_status_id,
+                       pay.transaction_number,
                        ps.status_type AS payment_status_name,
                        ad.recipient_name, ad.street_address, ad.barangay, ad.city
                 FROM orders o
@@ -562,6 +690,94 @@ class Order extends Model {
     }
 
     /**
+     * Mark a pre-order as accepted/verified by Baker or Admin.
+     */
+    public function acceptPreOrder(int $orderId): bool {
+        try {
+            $stmt = $this->getDb()->prepare(
+                "UPDATE orders SET preorder_accepted = TRUE WHERE id = :id AND is_preorder = TRUE"
+            );
+            $stmt->execute([':id' => $orderId]);
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            error_log("Error accepting pre-order {$orderId}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Mark a pre-order as declined (preorder_accepted = FALSE) with an optional reason.
+     */
+    public function declinePreOrder(int $orderId, ?string $reason = null): bool {
+        try {
+            $cleanReason = trim((string)($reason ?? ''));
+            $stmt = $this->getDb()->prepare(
+                "UPDATE orders
+                 SET preorder_accepted = FALSE,
+                     decline_reason = :reason
+                 WHERE id = :id AND is_preorder = TRUE"
+            );
+            $stmt->bindValue(':reason', $cleanReason === '' ? null : $cleanReason, $cleanReason === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $stmt->bindValue(':id', $orderId, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->rowCount() > 0;
+        } catch (PDOException $e) {
+            error_log("Error declining pre-order {$orderId}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Record GCash reference number and mark payment as Paid (2) for an accepted pre-order.
+     */
+    public function submitGcashPayment(int $orderId, int $userId, string $transactionNumber): bool {
+        $db = $this->getDb();
+        $tx = trim($transactionNumber);
+        if ($tx === '') {
+            return false;
+        }
+
+        try {
+            $db->beginTransaction();
+
+            $stmt = $db->prepare(
+                "SELECT id, payment_id, is_preorder, preorder_accepted
+                 FROM orders
+                 WHERE id = :id AND user_id = :user_id
+                 LIMIT 1"
+            );
+            $stmt->execute([':id' => $orderId, ':user_id' => $userId]);
+            $order = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$order || empty($order['is_preorder']) || empty($order['preorder_accepted']) || empty($order['payment_id'])) {
+                $db->rollBack();
+                return false;
+            }
+
+            $upd = $db->prepare(
+                "UPDATE payments
+                 SET transaction_number = :tx,
+                     payment_status = 2,
+                     completed_at = CURRENT_TIMESTAMP
+                 WHERE id = :payment_id"
+            );
+            $upd->execute([
+                ':tx'         => $tx,
+                ':payment_id' => (int)$order['payment_id'],
+            ]);
+
+            $db->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Error submitting GCash payment for order {$orderId}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Cancel (delete) a Pending order owned by the user.
      */
     public function cancel(int|string $orderId, int|string $userId): bool {
@@ -573,7 +789,7 @@ class Order extends Model {
             $db->beginTransaction();
 
             $stmt = $db->prepare(
-                "SELECT id, status, payment_id FROM orders WHERE id = :id AND user_id = :user_id LIMIT 1"
+                "SELECT id, status, payment_id, is_preorder FROM orders WHERE id = :id AND user_id = :user_id LIMIT 1"
             );
             $stmt->execute([':id' => $oid, ':user_id' => $uid]);
             $order = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -584,19 +800,21 @@ class Order extends Model {
                 return false;
             }
 
-            // Restore ordered quantities back to products.stock
-            $itemsStmt = $db->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = :order_id");
-            $itemsStmt->execute([':order_id' => $oid]);
-            $orderItems = $itemsStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            // Restore ordered quantities back to products.stock (skip for pre-orders)
+            if (empty($order['is_preorder'])) {
+                $itemsStmt = $db->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = :order_id");
+                $itemsStmt->execute([':order_id' => $oid]);
+                $orderItems = $itemsStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-            $restoreStmt = $db->prepare("UPDATE products SET stock = stock + :qty WHERE id = :id");
-            foreach ($orderItems as $oi) {
-                $restoreQty = max(0, (int)($oi['quantity'] ?? 0));
-                if ($restoreQty > 0 && !empty($oi['product_id'])) {
-                    $restoreStmt->execute([
-                        ':qty' => $restoreQty,
-                        ':id'  => (int)$oi['product_id'],
-                    ]);
+                $restoreStmt = $db->prepare("UPDATE products SET stock = stock + :qty WHERE id = :id");
+                foreach ($orderItems as $oi) {
+                    $restoreQty = max(0, (int)($oi['quantity'] ?? 0));
+                    if ($restoreQty > 0 && !empty($oi['product_id'])) {
+                        $restoreStmt->execute([
+                            ':qty' => $restoreQty,
+                            ':id'  => (int)$oi['product_id'],
+                        ]);
+                    }
                 }
             }
 

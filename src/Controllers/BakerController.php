@@ -68,24 +68,37 @@ class BakerController extends Controller {
      */
     public function orders(): void {
         $statusFilter = isset($_GET['status']) && $_GET['status'] !== '' ? (int)$_GET['status'] : null;
+        $typeFilter = strtolower(trim((string)($_GET['type'] ?? '')));
         if ($statusFilter === 4) {
             $statusFilter = null;
         }
-        $orders = array_values(array_filter(
+        $activeAll = array_values(array_filter(
             $this->orderModel->getAllOrders($statusFilter, 100, 'ASC'),
-            fn($o) => (int)($o['status'] ?? 0) !== 4
+            function ($o) {
+                if ((int)($o['status'] ?? 0) === 4) return false;
+                $pa = $o['preorder_accepted'] ?? null;
+                $isDeclined = !empty($o['is_preorder']) && ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
+                return !$isDeclined;
+            }
         ));
+        $preorderCount = count(array_filter($activeAll, fn($o) => !empty($o['is_preorder'])));
+        $orders = ($typeFilter === 'preorder')
+            ? array_values(array_filter($activeAll, fn($o) => !empty($o['is_preorder'])))
+            : $activeAll;
+
         $statuses = $this->orderModel->getAllStatuses();
         $stats = $this->orderModel->getOrderStats();
         $bakingQueue = $this->orderModel->getKitchenBakingSummary();
 
         $this->view('baker/orders', [
-            'pageTitle'    => 'Baking Queue & Orders - Hinabi Bakes',
-            'orders'       => $orders,
-            'statuses'     => $statuses,
-            'currentFilter'=> $statusFilter,
-            'stats'        => $stats,
-            'bakingQueue'  => $bakingQueue,
+            'pageTitle'     => 'Baking Queue & Orders - Hinabi Bakes',
+            'orders'        => $orders,
+            'statuses'      => $statuses,
+            'currentFilter' => $statusFilter,
+            'typeFilter'    => $typeFilter,
+            'preorderCount' => $preorderCount,
+            'stats'         => $stats,
+            'bakingQueue'   => $bakingQueue,
         ], false);
     }
 
@@ -129,6 +142,78 @@ class BakerController extends Controller {
             flash('success', $msg);
         } else {
             $err = "Could not update order #{$orderId}.";
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/baker/orders');
+    }
+
+    /**
+     * Decline a pre-order (sets preorder_accepted = FALSE)
+     */
+    public function declinePreOrder(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        $reason = trim((string)($_POST['decline_reason'] ?? ''));
+        if ($orderId <= 0) {
+            $err = 'Invalid pre-order selected.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/baker/orders');
+            return;
+        }
+
+        $declined = $this->orderModel->declinePreOrder($orderId, $reason);
+        if ($declined) {
+            $msg = "Pre-order #{$orderId} has been declined.";
+            $detail = $reason !== '' ? "Declined pre-order #{$orderId} (Reason: {$reason})" : "Declined pre-order #{$orderId}";
+            $this->auditLog->log('Declined Pre-Order', 'order', $orderId, $detail);
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/baker/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not decline pre-order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/baker/orders');
+    }
+
+    /**
+     * Accept/verify a pre-order so the customer can proceed to GCash payment
+     */
+    public function acceptPreOrder(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        if ($orderId <= 0) {
+            $err = 'Invalid pre-order selected.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/baker/orders');
+            return;
+        }
+
+        $accepted = $this->orderModel->acceptPreOrder($orderId);
+        if ($accepted) {
+            $msg = "Pre-order #{$orderId} accepted! Customer can now complete GCash payment.";
+            $this->auditLog->log('Accepted Pre-Order', 'order', $orderId, "Verified and accepted pre-order #{$orderId}");
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/baker/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not accept pre-order.';
             if ($this->isAjax()) {
                 $this->json(['success' => false, 'error' => $err], 500);
             }

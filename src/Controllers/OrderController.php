@@ -104,4 +104,49 @@ class OrderController extends Controller {
 
         $this->redirect('/orders');
     }
+
+    /**
+     * Submit GCash payment reference for an accepted pre-order (POST / AJAX)
+     */
+    public function payGcash(): void {
+        if (!Session::check()) {
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => 'Please log in first.'], 401);
+            }
+            flash('error', 'Please log in first.');
+            $this->redirect('/login');
+            return;
+        }
+
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        $txNumber = trim((string)($_POST['transaction_number'] ?? ''));
+
+        if ($orderId <= 0 || strlen($txNumber) < 4) {
+            $err = 'Please enter a valid GCash reference number.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 422);
+            }
+            flash('error', $err);
+            $this->redirect('/orders');
+            return;
+        }
+
+        $paid = $this->orderModel->submitGcashPayment($orderId, (int)Session::id(), $txNumber);
+        if ($paid) {
+            $msg = 'GCash payment submitted! Thank you.';
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'redirect' => url('/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not submit payment. Make sure the pre-order has been accepted first.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 422);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/orders');
+    }
 }

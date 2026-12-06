@@ -149,7 +149,7 @@
 
                         <div x-show="isModalOverStock()" x-cloak class="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950">
                             <span>Only <strong x-text="maxModalQty()"></strong> in stock. You can pre-order more!</span>
-                            <a :href="'<?= url('/contact') ?>?item=' + encodeURIComponent((activeProduct ? activeProduct.name : 'Item') + ' (Pre-order)')"
+                            <a :href="'<?= url('/preorder') ?>?product_id=' + (activeProduct ? activeProduct.id : 0) + '&qty=' + (parseInt(orderQuantity, 10) || 1)"
                                class="font-bold text-amber-800 hover:text-amber-950 underline whitespace-nowrap">
                                 Pre-Order
                             </a>
@@ -579,12 +579,12 @@ function productCatalog() {
                 } else if (res.requires_login) {
                     window.location.href = '<?= url('/login') ?>';
                 } else {
-                    alert(res.error || 'Failed to submit review.');
+                    if (window.showNotification) window.showNotification(res.error || 'Failed to submit review.', 'error');
                 }
             })
             .fail(function(err) {
                 console.error('Review submission failed:', err);
-                alert('Failed to submit review.');
+                if (window.showNotification) window.showNotification('Failed to submit review.', 'error');
             })
             .always(function() {
                 self.isSubmitting = false;

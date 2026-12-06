@@ -280,7 +280,7 @@
                     <?php if ($isAvailable): ?>
                         <div x-show="isOverStock()" x-cloak class="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-amber-100/80 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-950">
                             <span>Only <strong x-text="stock"></strong> in stock. You can pre-order more!</span>
-                            <a href="<?= url('/contact') ?>?item=<?= urlencode(($item['name'] ?? '') . ' (Pre-order)') ?>"
+                            <a :href="'<?= url('/preorder') ?>?product_id=<?= $itemId ?>&qty=' + (parseInt(qty, 10) || 1)"
                                class="font-bold text-amber-900 hover:text-amber-950 underline whitespace-nowrap">
                                 Pre-Order
                             </a>
