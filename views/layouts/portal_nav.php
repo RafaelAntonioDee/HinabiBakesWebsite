@@ -319,8 +319,7 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
 
     <!-- Attached Sticky Delivery Address Confirmation Banner -->
     <?php 
-    $_uri = $_SERVER['REQUEST_URI'] ?? '';
-    $_isCookiesPage = str_contains($_uri, 'products') || (($_route ?? '') === '/products' || str_starts_with(($_route ?? ''), '/products'));
+    $_isCookiesPage = $_isStorefrontRoute && (($_route ?? '') === '/products' || str_starts_with(($_route ?? ''), '/products'));
     if ($_isCookiesPage): 
     ?>
         <?php require_once dirname(__DIR__) . '/components/delivery_banner.php'; ?>

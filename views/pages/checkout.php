@@ -164,13 +164,17 @@
                             </div>
                         </label>
 
-                        <label class="flex items-center gap-3 p-4 rounded-lg border cursor-pointer transition"
-                               :class="paymentMethod === 'bank' ? 'border-amber-600 bg-amber-50 ring-2 ring-amber-600' : 'border-gray-200 hover:border-amber-300'">
-                            <input type="radio" name="payment_method" value="bank" x-model="paymentMethod" class="accent-amber-800" form="checkout-form">
-                            <div>
-                                <span class="text-sm font-semibold text-gray-800">Bank Transfer</span>
-                                <p class="text-xs text-gray-500">Transfer directly to our bank account.</p>
+                        <label class="flex items-center justify-between gap-3 p-4 rounded-lg border border-gray-200 bg-stone-50 opacity-60 cursor-not-allowed" aria-disabled="true">
+                            <div class="flex items-center gap-3">
+                                <input type="radio" name="payment_method" value="bank" disabled class="accent-amber-800 cursor-not-allowed">
+                                <div>
+                                    <span class="text-sm font-semibold text-gray-700">Bank Transfer</span>
+                                    <p class="text-xs text-gray-500">Transfer directly to our bank account.</p>
+                                </div>
                             </div>
+                            <span class="text-[11px] font-bold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-stone-200 text-stone-600 flex-shrink-0">
+                                Not Available Yet
+                            </span>
                         </label>
                     </div>
                 </div>

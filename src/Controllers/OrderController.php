@@ -24,7 +24,7 @@ class OrderController extends Controller {
         $orders = $orderModel->findByUser($userId);
 
         $this->view('pages/orders', [
-            'pageTitle' => 'My Orders - Into Hinabi Bakes',
+            'pageTitle' => 'My Orders - Hinabi Bakes',
             'orders'    => $orders,
         ]);
     }
@@ -97,7 +97,7 @@ class OrderController extends Controller {
         $cancelled = $orderModel->cancel($orderId, $userId);
 
         if ($cancelled) {
-            flash('success', 'Order #' . $orderId . ' has been cancelled.');
+            flash('success', 'Pending order #' . (int)$orderId . ' has been cancelled.');
         } else {
             flash('error', 'Could not cancel this order. It may have already been processed.');
         }

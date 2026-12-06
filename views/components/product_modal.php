@@ -450,7 +450,9 @@ function productCatalog() {
                     window.location.href = '<?= url('/login') ?>';
                 } else {
                     if (typeof onAlways === 'function') onAlways(false);
-                    alert((res && res.error) ? res.error : 'Could not add item to cart.');
+                    const msg = (res && res.error) ? res.error : 'Could not add item to cart.';
+                    if (window.showNotification) window.showNotification(msg, 'error');
+                    else alert(msg);
                 }
             })
             .fail(function(xhr) {
@@ -460,7 +462,9 @@ function productCatalog() {
                     return;
                 }
                 if (typeof onAlways === 'function') onAlways(false);
-                alert((json && json.error) ? json.error : 'Could not add item to cart.');
+                const msg = (json && json.error) ? json.error : 'Could not add item to cart.';
+                if (window.showNotification) window.showNotification(msg, 'error');
+                else alert(msg);
             });
         },
 

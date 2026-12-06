@@ -374,9 +374,10 @@ class Order extends Model {
             ]);
             $paymentId = $isPgsql ? (int)$payStmt->fetchColumn() : (int)$db->lastInsertId();
 
-            // 2. Create order record (status 1 = Pending)
+            // 2. Create order record (COD -> status 2 Baking; GCash/Bank -> status 1 Pending)
+            $orderStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod']) ? 2 : 1;
             $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, created_at)
-                       VALUES (:order_number, :user_id, :address_id, 1, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, CURRENT_TIMESTAMP)";
+                       VALUES (:order_number, :user_id, :address_id, :status, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, CURRENT_TIMESTAMP)";
             if ($isPgsql) {
                 $ordSql .= " RETURNING id";
             }
@@ -384,6 +385,7 @@ class Order extends Model {
             $ordStmt->bindValue(':order_number', $orderNumber);
             $ordStmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
             $ordStmt->bindValue(':address_id', $addressId, PDO::PARAM_INT);
+            $ordStmt->bindValue(':status', $orderStatusId, PDO::PARAM_INT);
             $ordStmt->bindValue(':subtotal', $subtotal);
             $ordStmt->bindValue(':delivery_fee', $deliveryFee);
             $ordStmt->bindValue(':total_amount', $totalAmount);
@@ -414,6 +416,8 @@ class Order extends Model {
                 'success'      => true,
                 'order_id'     => $orderId,
                 'order_number' => $orderNumber,
+                'status_id'    => $orderStatusId,
+                'status_name'  => $orderStatusId === 2 ? 'Baking' : 'Pending',
             ];
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
@@ -430,20 +434,99 @@ class Order extends Model {
     public function findByUser(int|string $userId): array {
         $sql = "SELECT o.*, os.status AS status_name,
                        pt.type AS payment_type_name,
-                       ps.status_type AS payment_status_name
+                       ps.status_type AS payment_status_name,
+                       ad.recipient_name, ad.street_address, ad.barangay, ad.city
                 FROM orders o
                 LEFT JOIN order_status os ON o.status = os.id
                 LEFT JOIN payments pay ON o.payment_id = pay.id
                 LEFT JOIN payment_types pt ON pay.payment_type = pt.id
                 LEFT JOIN payment_statuses ps ON pay.payment_status = ps.id
+                LEFT JOIN user_address_details ad ON o.address_id = ad.id
                 WHERE o.user_id = :user_id
                 ORDER BY o.id DESC";
         try {
-            $stmt = $this->getDb()->prepare($sql);
+            $db = $this->getDb();
+            $stmt = $db->prepare($sql);
             $stmt->execute([':user_id' => (int)$userId]);
-            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $orders = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+            if (empty($orders)) {
+                return [];
+            }
+
+            // Batch-fetch all items for these orders to avoid N+1 queries
+            $orderIds = array_map(fn($o) => (int)$o['id'], $orders);
+            $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
+            $itemsSql = "SELECT oi.*, p.name AS product_name, p.price, p.image_url, pc.category_name
+                         FROM order_items oi
+                         LEFT JOIN products p ON oi.product_id = p.id
+                         LEFT JOIN product_categories pc ON p.category_id = pc.id
+                         WHERE oi.order_id IN ({$placeholders})
+                         ORDER BY oi.id ASC";
+            $itemsStmt = $db->prepare($itemsSql);
+            $itemsStmt->execute($orderIds);
+            $allItems = $itemsStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+            $itemsByOrder = [];
+            foreach ($allItems as $item) {
+                $oid = (int)$item['order_id'];
+                $itemsByOrder[$oid][] = $item;
+            }
+
+            foreach ($orders as &$order) {
+                $order['items'] = $itemsByOrder[(int)$order['id']] ?? [];
+            }
+            unset($order);
+
+            return $orders;
         } catch (PDOException $e) {
+            error_log("Error fetching orders for user {$userId}: " . $e->getMessage());
             return [];
+        }
+    }
+
+    /**
+     * Cancel (delete) a Pending order owned by the user.
+     */
+    public function cancel(int|string $orderId, int|string $userId): bool {
+        $db = $this->getDb();
+        $oid = (int)$orderId;
+        $uid = (int)$userId;
+
+        try {
+            $db->beginTransaction();
+
+            $stmt = $db->prepare(
+                "SELECT id, status, payment_id FROM orders WHERE id = :id AND user_id = :user_id LIMIT 1"
+            );
+            $stmt->execute([':id' => $oid, ':user_id' => $uid]);
+            $order = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            // Only Pending (status = 1) orders can be cancelled
+            if (!$order || (int)($order['status'] ?? 0) !== 1) {
+                $db->rollBack();
+                return false;
+            }
+
+            $delItems = $db->prepare("DELETE FROM order_items WHERE order_id = :order_id");
+            $delItems->execute([':order_id' => $oid]);
+
+            $delOrder = $db->prepare("DELETE FROM orders WHERE id = :id AND user_id = :user_id");
+            $delOrder->execute([':id' => $oid, ':user_id' => $uid]);
+
+            if (!empty($order['payment_id'])) {
+                $delPay = $db->prepare("DELETE FROM payments WHERE id = :id");
+                $delPay->execute([':id' => (int)$order['payment_id']]);
+            }
+
+            $db->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Error cancelling order {$oid} for user {$uid}: " . $e->getMessage());
+            return false;
         }
     }
 

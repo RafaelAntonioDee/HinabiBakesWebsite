@@ -17,8 +17,8 @@
 
     $orders = $orders ?? [];
 
-    // Placeholder display: shown only while no real orders are passed to this view. Set to false to disable.
-    $usePlaceholders = true;
+    // Placeholder display disabled: always render live orders from Supabase
+    $usePlaceholders = false;
     $isPlaceholder = false;
 
     if (empty($orders) && $usePlaceholders) {
@@ -145,21 +145,87 @@
                      x-show="tab === 'all' || groups[tab].includes(<?= $statusId ?>)"
                      x-data="{
                          added: false,
+                         buyingAgain: false,
                          items: <?= e(json_encode($reorder)) ?>,
-                         buyAgain() {
-                             this.items.forEach(i => this.$dispatch('cart:add', { productId: i.productId, quantity: i.quantity }));
-                             this.added = true;
-                             setTimeout(() => { this.added = false; }, 1500);
+                         async buyAgain() {
+                             if (this.buyingAgain || !this.items.length) return;
+                             this.buyingAgain = true;
+                             let lastRes = null;
+                             const errors = [];
+                             try {
+                                 for (const item of this.items) {
+                                     if (!item.productId) continue;
+                                     const resp = await fetch('<?= url('/cart/add') ?>', {
+                                         method: 'POST',
+                                         headers: {
+                                             'Content-Type': 'application/json',
+                                             'X-Requested-With': 'XMLHttpRequest',
+                                             'Accept': 'application/json'
+                                         },
+                                         body: JSON.stringify({
+                                             product_id: item.productId,
+                                             quantity: item.quantity || 1
+                                         })
+                                     });
+                                     const data = await resp.json();
+                                     if (data && data.requires_login) {
+                                         window.location.href = '<?= url('/login') ?>';
+                                         return;
+                                     }
+                                     if (data && data.success) {
+                                         lastRes = data;
+                                     } else if (data && data.error) {
+                                         errors.push(data.error);
+                                     }
+                                 }
+                                 if (lastRes) {
+                                     window.dispatchEvent(new CustomEvent('cart-updated', { detail: lastRes }));
+                                     this.added = true;
+                                     setTimeout(() => { this.added = false; }, 1800);
+                                     if (errors.length) {
+                                         showNotification(errors.join('\n'), 'error');
+                                     }
+                                 } else {
+                                     showNotification(errors.length ? errors.join('\n') : 'Could not re-add items to cart.', 'error');
+                                 }
+                             } catch (err) {
+                                 showNotification('Could not connect to server.', 'error');
+                             } finally {
+                                 this.buyingAgain = false;
+                             }
                          }
                      }">
 
                     <!-- Order header -->
-                    <div class="px-5 py-3 flex items-center justify-between gap-3 border-b border-amber-50">
-                        <h3 class="text-sm font-bold text-gray-900 truncate"><?= e($order['order_number'] ?? ('#' . ($order['id'] ?? ''))) ?></h3>
+                    <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-amber-50">
+                        <div class="flex flex-wrap items-center gap-2 min-w-0">
+                            <h3 class="text-sm font-bold text-gray-900 truncate"><?= e($order['order_number'] ?? ('#' . ($order['id'] ?? ''))) ?></h3>
+                            <?php if (!empty($order['payment_type_name'])): ?>
+                                <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-stone-100 text-stone-700">
+                                    <?= e($order['payment_type_name']) ?><?= !empty($order['payment_status_name']) ? ' · ' . e($order['payment_status_name']) : '' ?>
+                                </span>
+                            <?php endif; ?>
+                        </div>
                         <span class="text-xs uppercase tracking-wider font-semibold px-2 py-0.5 rounded flex-shrink-0 <?= $statusClass ?>">
                             <?= e($statusName) ?>
                         </span>
                     </div>
+
+                    <?php if (!empty($order['customer_note']) || !empty($order['street_address'])): ?>
+                        <div class="px-5 py-2.5 bg-amber-50/30 border-b border-amber-50 text-xs text-gray-600 flex flex-wrap items-center justify-between gap-2">
+                            <?php if (!empty($order['street_address'])): ?>
+                                <span>
+                                    <strong class="text-amber-950">Deliver to:</strong>
+                                    <?= e(implode(', ', array_filter([$order['street_address'] ?? '', $order['barangay'] ?? '', $order['city'] ?? '']))) ?>
+                                </span>
+                            <?php endif; ?>
+                            <?php if (!empty($order['customer_note'])): ?>
+                                <span class="italic text-amber-900">
+                                    <strong>Order Note:</strong> <?= e($order['customer_note']) ?>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <!-- Order items -->
                     <?php if (empty($items)): ?>
@@ -201,12 +267,23 @@
                                 Total <?= $itemCount ?> item<?= $itemCount === 1 ? '' : 's' ?>:
                                 <span class="text-amber-800 font-extrabold text-lg">₱<?= number_format((float)($order['total_amount'] ?? 0), 2) ?></span>
                             </p>
+                            <?php if ($statusId === 1): ?>
+                                <form action="<?= url('/orders/cancel') ?>" method="POST"
+                                      onsubmit="return confirm('Are you sure you want to cancel this pending order?');">
+                                    <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
+                                    <button type="submit"
+                                            class="px-4 py-1.5 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition cursor-pointer">
+                                        Cancel Order
+                                    </button>
+                                </form>
+                            <?php endif; ?>
                             <?php if ($statusId === 4 && !empty($reorder)): ?>
                                 <button type="button"
                                         @click="buyAgain()"
-                                        class="px-5 py-1.5 rounded-lg border text-sm font-semibold transition duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-800 focus:ring-offset-1"
+                                        :disabled="buyingAgain"
+                                        class="px-5 py-1.5 rounded-lg border text-sm font-semibold transition duration-150 cursor-pointer disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-amber-800 focus:ring-offset-1"
                                         :class="added ? 'border-emerald-600 text-emerald-700 bg-emerald-50' : 'border-amber-800 text-amber-800 hover:bg-amber-50'">
-                                    <span x-text="added ? 'Added' : 'Buy Again'">Buy Again</span>
+                                    <span x-text="buyingAgain ? 'Adding...' : (added ? 'Added' : 'Buy Again')">Buy Again</span>
                                 </button>
                             <?php endif; ?>
                         </div>

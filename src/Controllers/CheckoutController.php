@@ -83,9 +83,17 @@ class CheckoutController extends Controller {
 
         $addressId = $_POST['address_id'] ?? null;
         $paymentMethodRaw = strtolower(trim((string)($_POST['payment_method'] ?? '1')));
+        if ($paymentMethodRaw === '3' || $paymentMethodRaw === 'bank') {
+            $err = 'Bank Transfer is not available yet. Please choose Cash on Delivery or GCash.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => $err], 422);
+            }
+            flash('error', $err);
+            $this->redirect('/checkout');
+            return;
+        }
         $paymentTypeId = match ($paymentMethodRaw) {
             '2', 'gcash' => 2,
-            '3', 'bank'  => 3,
             default      => 1,
         };
 
@@ -142,7 +150,8 @@ class CheckoutController extends Controller {
 
         $orderId = (int)$result['order_id'];
         $orderNumber = $result['order_number'] ?? ('#' . $orderId);
-        $message = "Your order {$orderNumber} has been received and is now Pending.";
+        $statusLabel = $result['status_name'] ?? 'Pending';
+        $message = "Your order {$orderNumber} has been received and is now {$statusLabel}.";
 
         if ($this->isAjax()) {
             $this->json([
