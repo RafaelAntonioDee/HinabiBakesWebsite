@@ -121,8 +121,39 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
                 <?php endif; ?>
             </div>
 
-            <!-- Center: Horizontally Scrollable Nav Buttons Container (flex-1 min-w-0 for smooth auto-scrolling) -->
-            <div class="hidden md:flex items-center overflow-x-auto whitespace-nowrap scrollbar-none py-1 flex-1 min-w-0 px-2">
+            <!-- Center: Horizontally Scrollable Nav Buttons Container with subtle L/R scroll arrows when overflowing -->
+            <div class="hidden md:flex items-center flex-1 min-w-0 gap-1"
+                 x-data="{
+                     canLeft: false,
+                     canRight: false,
+                     updateArrows() {
+                         const el = this.$refs.navStrip;
+                         if (!el) return;
+                         this.canLeft = el.scrollLeft > 4;
+                         this.canRight = (el.scrollLeft + el.clientWidth) < (el.scrollWidth - 4);
+                     },
+                     scrollNav(dir) {
+                         const el = this.$refs.navStrip;
+                         if (!el) return;
+                         el.scrollBy({ left: dir * 160, behavior: 'smooth' });
+                     }
+                 }"
+                 x-init="$nextTick(() => updateArrows()); setTimeout(() => updateArrows(), 100)"
+                 @resize.window="updateArrows()">
+
+                <button type="button"
+                        x-show="canLeft"
+                        x-cloak
+                        @click="scrollNav(-1)"
+                        aria-label="Scroll navigation left"
+                        class="flex-shrink-0 w-7 h-7 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shadow-sm transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>
+                </button>
+
+                <div x-ref="navStrip"
+                     @scroll="updateArrows()"
+                     @wheel="if (Math.abs($event.deltaY) > Math.abs($event.deltaX) && (canLeft || canRight)) { $event.preventDefault(); $refs.navStrip.scrollLeft += $event.deltaY; }"
+                     class="flex items-center overflow-x-auto whitespace-nowrap scrollbar-none py-1 flex-1 min-w-0 px-2 scroll-smooth">
 
                 <!-- 1. Storefront Navigation Buttons -->
                 <div x-show="currentView === 'storefront'" class="flex items-center space-x-4 lg:space-x-6 whitespace-nowrap flex-shrink-0" x-cloak>
@@ -180,6 +211,17 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
                         </a>
                     </div>
                 <?php endif; ?>
+
+                </div>
+
+                <button type="button"
+                        x-show="canRight"
+                        x-cloak
+                        @click="scrollNav(1)"
+                        aria-label="Scroll navigation right"
+                        class="flex-shrink-0 w-7 h-7 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shadow-sm transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
+                </button>
 
             </div>
 

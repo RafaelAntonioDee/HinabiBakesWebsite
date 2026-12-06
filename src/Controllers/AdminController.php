@@ -439,7 +439,7 @@ class AdminController extends Controller {
     }
 
     /**
-     * Delete product
+     * Soft-delete (deactivate) a product if it is not in any active order.
      */
     public function deleteProduct(): void {
         $id = (int)($_POST['id'] ?? 0);
@@ -454,23 +454,31 @@ class AdminController extends Controller {
         }
 
         $existingProduct = $this->productModel->findById($id);
-        $deleted = $this->productModel->deleteProduct($id);
-        if ($deleted) {
-            $prodName = $existingProduct['name'] ?? "#{$id}";
-            $this->auditLog->log('Deleted Product', 'product', $id, "Deleted product '{$prodName}'");
+        if (!$existingProduct) {
+            $err = 'Product not found.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 404);
+            }
+            flash('error', $err);
+            $this->redirect('/admin/products');
+            return;
         }
-        if ($deleted && $existingProduct && !empty($existingProduct['image_url'])) {
-            $storage = new SupabaseStorage();
-            $storage->deleteByPublicUrl((string)$existingProduct['image_url']);
+
+        $prodName = $existingProduct['name'] ?? "#{$id}";
+
+        $deactivated = $this->productModel->deleteProduct($id);
+        if ($deactivated) {
+            $this->auditLog->log('Deactivated Product', 'product', $id, "Soft-deleted (set inactive) product '{$prodName}'");
         }
-        $msg = $deleted ? 'Product deleted.' : 'Failed to delete product.';
+        $msg = $deactivated ? "'{$prodName}' has been set to inactive (hidden from menu)." : 'Failed to deactivate product.';
         if ($this->isAjax()) {
-            if ($deleted) {
-                $this->json(['success' => true, 'message' => $msg, 'id' => $id]);
+            if ($deactivated) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'id' => $id, 'redirect' => url('/admin/products')]);
             }
             $this->json(['success' => false, 'error' => $msg], 500);
         }
-        flash($deleted ? 'success' : 'error', $msg);
+        flash($deactivated ? 'success' : 'error', $msg);
         $this->redirect('/admin/products');
     }
 

@@ -137,7 +137,6 @@
                                         <span class="text-[10px] bg-amber-200 text-amber-900 font-bold px-2 py-0.5 rounded-full">You</span>
                                     <?php endif; ?>
                                 </div>
-                                <span class="text-[10px] text-stone-400 font-mono">ID: #<?= (int)$u['id'] ?></span>
                             </td>
                             <td class="px-5 py-3 font-mono text-stone-600"><?= e($u['email']) ?></td>
                             <td class="px-5 py-3">
@@ -168,7 +167,7 @@
                             <td class="px-5 py-3 text-right">
                                 <?php if (!$isSelf): ?>
                                     <form action="<?= url('/admin/users/delete') ?>" method="POST"
-                                          data-ajax="true" data-alert-target="#portal-ajax-alert" data-confirm="Delete user '<?= e(addslashes($u['full_name'])) ?>'?"
+                                          data-ajax="true" data-alert-target="#portal-ajax-alert" data-confirm="Are you sure you want to delete user '<?= e(addslashes($u['full_name'])) ?>'?"
                                           class="inline admin-delete-user-form">
                                         <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
                                         <button type="submit" class="text-rose-600 hover:text-rose-800 font-semibold hover:underline text-xs cursor-pointer">Delete</button>

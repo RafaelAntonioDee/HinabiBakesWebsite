@@ -360,12 +360,34 @@ class Product extends Model {
     }
 
     /**
-     * Delete product
+     * Check whether a product is referenced by any active (Pending, Baking, Ready for Delivery) order.
+     */
+    public function hasActiveOrderItems(int $productId): bool {
+        if ($this->db === null) return false;
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT 1
+                 FROM order_items oi
+                 INNER JOIN orders o ON oi.order_id = o.id
+                 WHERE oi.product_id = :product_id
+                   AND o.status IN (1, 2, 3)
+                 LIMIT 1"
+            );
+            $stmt->execute([':product_id' => $productId]);
+            return (bool)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Error checking active orders for product {$productId}: " . $e->getMessage());
+            return true; // Fail safe: block deactivation if check fails
+        }
+    }
+
+    /**
+     * Soft-delete a product by setting is_active = FALSE (preserves order history).
      */
     public function deleteProduct(int $id): bool {
         if ($this->db === null) return false;
         try {
-            $stmt = $this->db->prepare("DELETE FROM products WHERE id = :id");
+            $stmt = $this->db->prepare("UPDATE products SET is_active = FALSE WHERE id = :id");
             return $stmt->execute([':id' => $id]);
         } catch (PDOException $e) {
             return false;

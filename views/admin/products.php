@@ -161,12 +161,16 @@
                                         class="text-amber-800 hover:text-amber-900 font-semibold hover:underline text-xs cursor-pointer">
                                     Edit
                                 </button>
-                                <form action="<?= url('/admin/products/delete') ?>" method="POST"
-                                      data-ajax="true" data-alert-target="#portal-ajax-alert" data-confirm="Delete this product?"
-                                      class="inline admin-delete-product-form">
-                                    <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
-                                    <button type="submit" class="text-rose-600 hover:text-rose-800 font-semibold hover:underline text-xs cursor-pointer">Delete</button>
-                                </form>
+                                <?php if (!empty($p['is_active'])): ?>
+                                    <form action="<?= url('/admin/products/delete') ?>" method="POST"
+                                          data-ajax="true" data-alert-target="#portal-ajax-alert" data-confirm="Are you sure you want to deactivate this product (hide it from the storefront menu)?"
+                                          class="inline admin-delete-product-form">
+                                        <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
+                                        <button type="submit" class="text-rose-600 hover:text-rose-800 font-semibold hover:underline text-xs cursor-pointer">Deactivate</button>
+                                    </form>
+                                <?php else: ?>
+                                    <span class="text-stone-400 text-xs italic">Inactive</span>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -260,9 +264,7 @@ $(document).ready(function() {
     });
 
     $(document).on('ajax:success', '.admin-delete-product-form', function() {
-        $(this).closest('tr').fadeOut(200, function() {
-            $(this).remove();
-        });
+        window.location.reload();
     });
 });
 </script>

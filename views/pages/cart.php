@@ -333,6 +333,7 @@ function cartPage() {
         removeItem(index) {
             const item = this.items[index];
             if (!item) return;
+            if (!confirm('Are you sure you want to remove "' + (item.name || 'this item') + '" from your cart?')) return;
             $.ajax({
                 url: '<?= url('/cart/remove') ?>',
                 method: 'POST',
@@ -349,6 +350,7 @@ function cartPage() {
         },
 
         clearCart() {
+            if (!confirm('Are you sure you want to clear your entire cart?')) return;
             $.ajax({
                 url: '<?= url('/cart/clear') ?>',
                 method: 'POST',
