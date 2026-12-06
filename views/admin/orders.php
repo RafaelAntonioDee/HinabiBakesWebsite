@@ -14,6 +14,16 @@
     </a>
 </div>
 
+<!-- History Section Tabs: Orders / Audit Logs -->
+<div class="inline-flex rounded-xl bg-amber-100/70 p-1 mb-5">
+    <a href="<?= url('/admin/orders') ?>" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-white text-amber-900 shadow-sm">
+        Orders
+    </a>
+    <a href="<?= url('/admin/audit-logs') ?>" class="px-4 py-1.5 rounded-lg text-xs font-semibold text-stone-600 hover:text-amber-900 transition">
+        Audit Logs
+    </a>
+</div>
+
 <!-- Status Filters -->
 <div class="flex flex-wrap gap-2 mb-6">
     <a href="<?= url('/admin/orders') ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition <?= ($currentFilter === null) ? 'bg-stone-900 text-white' : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200' ?>">

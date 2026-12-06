@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\Session;
 use App\Core\SupabaseStorage;
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\Order;
@@ -17,6 +18,7 @@ class AdminController extends Controller {
     private Order $orderModel;
     private Product $productModel;
     private ContactInquiry $inquiryModel;
+    private AuditLog $auditLog;
 
     public function __construct() {
         // Enforce RBAC: Strictly Admin accounts only!
@@ -26,14 +28,21 @@ class AdminController extends Controller {
         $this->orderModel = new Order();
         $this->productModel = new Product();
         $this->inquiryModel = new ContactInquiry();
+        $this->auditLog = new AuditLog();
     }
 
     /**
      * Admin Dashboard Overview
      */
     public function index(): void {
+        $allowedPeriods = ['today', 'week', 'month', 'year', 'all'];
+        $period = strtolower(trim((string)($_GET['period'] ?? 'all')));
+        if (!in_array($period, $allowedPeriods, true)) {
+            $period = 'all';
+        }
+
         $userStats = $this->userModel->getUserStats();
-        $orderStats = $this->orderModel->getOrderStats();
+        $orderStats = $this->orderModel->getOrderStats($period);
         $recentOrders = $this->orderModel->getAllOrders(null, 5);
         $recentUsers = $this->userModel->getAllUsers(null, null);
         $recentUsers = array_slice($recentUsers, 0, 5);
@@ -44,6 +53,7 @@ class AdminController extends Controller {
             'pageTitle'      => 'Admin Portal - Hinabi Bakes',
             'userStats'      => $userStats,
             'orderStats'     => $orderStats,
+            'revenuePeriod'  => $period,
             'recentOrders'   => $recentOrders,
             'recentUsers'    => $recentUsers,
             'totalProducts'  => count($products),
@@ -116,6 +126,7 @@ class AdminController extends Controller {
             $roleNames = [1 => 'Customer', 2 => 'Baker', 3 => 'Admin'];
             $newRoleName = $roleNames[$roleId] ?? "Role #{$roleId}";
             $msg = "Updated role for '{$targetUser['full_name']}' to {$newRoleName}!";
+            $this->auditLog->log('Updated User Role', 'user', $userId, "Changed '{$targetUser['full_name']}' role to {$newRoleName}");
             if ($this->isAjax()) {
                 $this->json(['success' => true, 'message' => $msg, 'user_id' => $userId, 'role_id' => $roleId, 'role_name' => $newRoleName]);
             }
@@ -171,6 +182,7 @@ class AdminController extends Controller {
 
         if ($created) {
             $msg = "Account for '{$fullName}' created successfully!";
+            $this->auditLog->log('Created User', 'user', null, "Created account for '{$fullName}' ({$email})");
             if ($this->isAjax()) {
                 flash('success', $msg);
                 $this->json(['success' => true, 'message' => $msg, 'redirect' => url('/admin/users')]);
@@ -217,6 +229,7 @@ class AdminController extends Controller {
         $deleted = $this->userModel->delete($userId);
         if ($deleted) {
             $msg = 'User removed successfully.';
+            $this->auditLog->log('Deleted User', 'user', $userId, "Deleted user account #{$userId}");
             if ($this->isAjax()) {
                 $this->json(['success' => true, 'message' => $msg, 'user_id' => $userId]);
             }
@@ -277,6 +290,7 @@ class AdminController extends Controller {
             ];
             $statusName = $statusLabels[$statusId] ?? "Status #{$statusId}";
             $msg = "Order #{$orderId} status updated to {$statusName}.";
+            $this->auditLog->log('Updated Order Status', 'order', $orderId, "Order #{$orderId} changed to {$statusName}");
             if ($this->isAjax()) {
                 $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'status_id' => $statusId, 'status_name' => $statusName]);
             }
@@ -394,6 +408,12 @@ class AdminController extends Controller {
         }
 
         if ($saved) {
+            $this->auditLog->log(
+                $id > 0 ? 'Updated Product' : 'Created Product',
+                'product',
+                $id > 0 ? $id : null,
+                ($id > 0 ? "Updated '{$name}'" : "Created '{$name}'") . ' (₱' . number_format($price, 2) . ')'
+            );
             // If an existing product's image was replaced with a new upload, clean up the old bucket object
             if ($uploadedNewUrl !== null && $existingProduct) {
                 $oldUrl = (string)($existingProduct['image_url'] ?? '');
@@ -435,6 +455,10 @@ class AdminController extends Controller {
 
         $existingProduct = $this->productModel->findById($id);
         $deleted = $this->productModel->deleteProduct($id);
+        if ($deleted) {
+            $prodName = $existingProduct['name'] ?? "#{$id}";
+            $this->auditLog->log('Deleted Product', 'product', $id, "Deleted product '{$prodName}'");
+        }
         if ($deleted && $existingProduct && !empty($existingProduct['image_url'])) {
             $storage = new SupabaseStorage();
             $storage->deleteByPublicUrl((string)$existingProduct['image_url']);
@@ -459,6 +483,30 @@ class AdminController extends Controller {
         $this->view('admin/inquiries', [
             'pageTitle' => 'Contact Inquiries - Hinabi Bakes',
             'inquiries' => $inquiries,
+        ], false);
+    }
+
+    /**
+     * View Audit Logs (Admin & Baker actions)
+     */
+    public function auditLogs(): void {
+        $roleFilter = trim((string)($_GET['role'] ?? ''));
+        $targetFilter = trim((string)($_GET['target'] ?? ''));
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $logs = $this->auditLog->getLogs(
+            $roleFilter !== '' ? $roleFilter : null,
+            $targetFilter !== '' ? $targetFilter : null,
+            $search !== '' ? $search : null,
+            200
+        );
+
+        $this->view('admin/audit_logs', [
+            'pageTitle'    => 'Audit Logs - Hinabi Bakes',
+            'logs'         => $logs,
+            'roleFilter'   => $roleFilter,
+            'targetFilter' => $targetFilter,
+            'search'       => $search,
         ], false);
     }
 }

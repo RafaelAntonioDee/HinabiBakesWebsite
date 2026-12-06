@@ -169,14 +169,14 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
                         <a href="<?= url('/admin/users') ?>" class="text-sm lg:text-base font-semibold transition <?= str_starts_with($_route, '/admin/users') ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
                             Users &amp; Staff
                         </a>
-                        <a href="<?= url('/admin/orders') ?>" class="text-sm lg:text-base font-semibold transition <?= str_starts_with($_route, '/admin/orders') ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
-                            Orders
-                        </a>
                         <a href="<?= url('/admin/products') ?>" class="text-sm lg:text-base font-semibold transition <?= str_starts_with($_route, '/admin/products') ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
                             Products
                         </a>
                         <a href="<?= url('/admin/inquiries') ?>" class="text-sm lg:text-base font-semibold transition <?= str_starts_with($_route, '/admin/inquiries') ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
                             Inquiries
+                        </a>
+                        <a href="<?= url('/admin/orders') ?>" class="text-sm lg:text-base font-semibold transition <?= (str_starts_with($_route, '/admin/orders') || str_starts_with($_route, '/admin/audit-logs')) ? 'text-amber-800 font-bold' : 'text-gray-800 hover:text-amber-600' ?>">
+                            History
                         </a>
                     </div>
                 <?php endif; ?>
@@ -274,9 +274,9 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
             <div x-show="currentView === 'admin'">
                 <a href="<?= url('/admin') ?>" class="block font-medium py-1.5 <?= ($_route === '/admin') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Overview</a>
                 <a href="<?= url('/admin/users') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/admin/users') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Users &amp; Staff</a>
-                <a href="<?= url('/admin/orders') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/admin/orders') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Orders</a>
                 <a href="<?= url('/admin/products') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/admin/products') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Products</a>
                 <a href="<?= url('/admin/inquiries') ?>" class="block font-medium py-1.5 <?= str_starts_with($_route, '/admin/inquiries') ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">Inquiries</a>
+                <a href="<?= url('/admin/orders') ?>" class="block font-medium py-1.5 <?= (str_starts_with($_route, '/admin/orders') || str_starts_with($_route, '/admin/audit-logs')) ? 'text-amber-800 font-bold' : 'text-gray-700' ?>">History</a>
             </div>
 
             <div x-show="currentView === 'baker'">

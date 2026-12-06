@@ -18,6 +18,31 @@
     </div>
 </div>
 
+<!-- Analytics Period Filter -->
+<?php
+    $revenuePeriod = $revenuePeriod ?? 'all';
+    $periodOptions = [
+        'today' => 'Today',
+        'week'  => 'This Week',
+        'month' => 'This Month',
+        'year'  => 'This Year',
+        'all'   => 'All Time',
+    ];
+    $periodLabel = $periodOptions[$revenuePeriod] ?? 'All Time';
+?>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <span class="text-xs font-bold uppercase tracking-wider text-stone-500">Revenue &amp; Order Analytics</span>
+    <div class="inline-flex flex-wrap rounded-xl bg-amber-100/70 p-1 gap-1">
+        <?php foreach ($periodOptions as $pKey => $pLabel): ?>
+            <?php $isActivePeriod = ($revenuePeriod === $pKey); ?>
+            <a href="<?= url('/admin' . ($pKey === 'all' ? '' : '?period=' . $pKey)) ?>"
+               class="px-3 py-1 rounded-lg text-xs transition <?= $isActivePeriod ? 'bg-white text-amber-900 font-bold shadow-sm' : 'text-stone-600 hover:text-amber-900 font-semibold' ?>">
+                <?= e($pLabel) ?>
+            </a>
+        <?php endforeach; ?>
+    </div>
+</div>
+
 <!-- KPI Stat Cards -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
     <!-- Total Revenue -->
@@ -30,7 +55,7 @@
         <div>
             <div class="text-[11px] uppercase tracking-wider text-stone-500 font-semibold">Total Revenue</div>
             <div class="text-2xl font-black text-stone-900">₱<?= number_format((float)($orderStats['total_revenue'] ?? 0), 2) ?></div>
-            <div class="text-xs text-emerald-600 font-medium mt-0.5">Across all paid orders</div>
+            <div class="text-xs text-emerald-600 font-medium mt-0.5"><?= e($periodLabel) ?></div>
         </div>
     </div>
 

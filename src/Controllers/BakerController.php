@@ -4,18 +4,21 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Core\Session;
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\Product;
 
 class BakerController extends Controller {
     private Order $orderModel;
     private Product $productModel;
+    private AuditLog $auditLog;
 
     public function __construct() {
         // Enforce RBAC: Only Baker and Admin accounts can access
         Session::requireRole(['baker', 'admin']);
         $this->orderModel = new Order();
         $this->productModel = new Product();
+        $this->auditLog = new AuditLog();
     }
 
     /**
@@ -113,6 +116,7 @@ class BakerController extends Controller {
             ];
             $label = $statusLabels[$statusId] ?? "Status #{$statusId}";
             $msg = "Order #{$orderId} updated to {$label}!";
+            $this->auditLog->log('Updated Order Status', 'order', $orderId, "Order #{$orderId} changed to {$label}");
             if ($this->isAjax()) {
                 $this->json([
                     'success'     => true,
@@ -185,6 +189,7 @@ class BakerController extends Controller {
             $isAvailable = ((int)($product['stock'] ?? 0) <= 0);
             $newStock = $isAvailable ? 1 : 0;
             $msg = "Updated stock status for '" . $product['name'] . "'!";
+            $this->auditLog->log('Toggled Product Stock', 'product', $productId, "Set '{$product['name']}' stock to {$newStock}");
             if ($this->isAjax()) {
                 $this->json([
                     'success'      => true,
@@ -236,7 +241,14 @@ class BakerController extends Controller {
 
         $newStock = $this->productModel->addStock($productId, $amount);
         if ($newStock !== null) {
+            $oldStock = max(0, $newStock - $amount);
             $msg = "Added {$amount} to '" . $product['name'] . "' (New stock: {$newStock}).";
+            $this->auditLog->log(
+                'Added Stock',
+                'product',
+                $productId,
+                "Added +{$amount} to '{$product['name']}' ({$oldStock} → {$newStock})"
+            );
             if ($this->isAjax()) {
                 $this->json([
                     'success'      => true,

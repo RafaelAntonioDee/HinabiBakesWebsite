@@ -87,6 +87,7 @@ $router->get('/admin/products', [AdminController::class, 'products']);
 $router->post('/admin/products/save', [AdminController::class, 'saveProduct']);
 $router->post('/admin/products/delete', [AdminController::class, 'deleteProduct']);
 $router->get('/admin/inquiries', [AdminController::class, 'inquiries']);
+$router->get('/admin/audit-logs', [AdminController::class, 'auditLogs']);
 
 // 10. Dispatch Request
 $router->dispatch();

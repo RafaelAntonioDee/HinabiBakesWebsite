@@ -243,9 +243,36 @@ class Order extends Model {
     }
 
     /**
-     * Overall order statistics for Baker & Admin Dashboards
+     * Overall order statistics for Baker & Admin Dashboards, optionally filtered by period.
+     *
+     * @param string|null $period 'today', 'week', 'month', 'year', or null/'all'
      */
-    public function getOrderStats(): array {
+    public function getOrderStats(?string $period = null): array {
+        $db = $this->getDb();
+        $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        $period = strtolower(trim((string)($period ?? 'all')));
+
+        $where = '';
+        if ($isPgsql) {
+            $localCreated = "(created_at AT TIME ZONE 'Asia/Manila')";
+            $localNow = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')";
+            $where = match ($period) {
+                'today' => " WHERE {$localCreated}::date = {$localNow}::date",
+                'week'  => " WHERE DATE_TRUNC('week', {$localCreated}) = DATE_TRUNC('week', {$localNow})",
+                'month' => " WHERE DATE_TRUNC('month', {$localCreated}) = DATE_TRUNC('month', {$localNow})",
+                'year'  => " WHERE DATE_TRUNC('year', {$localCreated}) = DATE_TRUNC('year', {$localNow})",
+                default => '',
+            };
+        } else {
+            $where = match ($period) {
+                'today' => " WHERE DATE(created_at) = CURDATE()",
+                'week'  => " WHERE YEARWEEK(created_at, 1) = YEARWEEK(CURDATE(), 1)",
+                'month' => " WHERE YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE())",
+                'year'  => " WHERE YEAR(created_at) = YEAR(CURDATE())",
+                default => '',
+            };
+        }
+
         $sql = "SELECT 
                     COUNT(*) AS total_orders,
                     COALESCE(SUM(total_amount), 0) AS total_revenue,
@@ -253,9 +280,9 @@ class Order extends Model {
                     COUNT(CASE WHEN status = 2 THEN 1 END) AS baking_count,
                     COUNT(CASE WHEN status = 3 THEN 1 END) AS ready_count,
                     COUNT(CASE WHEN status = 4 THEN 1 END) AS completed_count
-                FROM orders";
+                FROM orders{$where}";
         try {
-            $stmt = $this->getDb()->query($sql);
+            $stmt = $db->query($sql);
             return $stmt->fetch() ?: [
                 'total_orders' => 0,
                 'total_revenue' => 0,
