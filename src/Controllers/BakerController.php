@@ -37,6 +37,26 @@ class BakerController extends Controller {
             'activeOrders'    => $activeOrders,
             'totalProducts'   => count($products),
             'outOfStockCount' => $outOfStockCount,
+        ], false);
+    }
+
+    /**
+     * Live JSON snapshot for Baker Kitchen Dashboard polling
+     */
+    public function liveData(): void {
+        $stats = $this->orderModel->getOrderStats();
+        $bakingQueue = $this->orderModel->getKitchenBakingSummary();
+        $activeOrders = $this->orderModel->getAllOrders(null, 10);
+        $products = $this->productModel->allForManagement();
+        $outOfStockCount = count(array_filter($products, fn($p) => ((int)($p['stock'] ?? 0) <= 0) || empty($p['is_active'])));
+
+        $this->json([
+            'success'         => true,
+            'stats'           => $stats,
+            'bakingQueue'     => $bakingQueue,
+            'activeOrders'    => $activeOrders,
+            'totalProducts'   => count($products),
+            'outOfStockCount' => $outOfStockCount,
         ]);
     }
 
@@ -45,7 +65,13 @@ class BakerController extends Controller {
      */
     public function orders(): void {
         $statusFilter = isset($_GET['status']) && $_GET['status'] !== '' ? (int)$_GET['status'] : null;
-        $orders = $this->orderModel->getAllOrders($statusFilter);
+        if ($statusFilter === 4) {
+            $statusFilter = null;
+        }
+        $orders = array_values(array_filter(
+            $this->orderModel->getAllOrders($statusFilter, 100, 'ASC'),
+            fn($o) => (int)($o['status'] ?? 0) !== 4
+        ));
         $statuses = $this->orderModel->getAllStatuses();
         $stats = $this->orderModel->getOrderStats();
         $bakingQueue = $this->orderModel->getKitchenBakingSummary();
@@ -57,7 +83,7 @@ class BakerController extends Controller {
             'currentFilter'=> $statusFilter,
             'stats'        => $stats,
             'bakingQueue'  => $bakingQueue,
-        ]);
+        ], false);
     }
 
     /**
@@ -124,7 +150,7 @@ class BakerController extends Controller {
             'categories'      => $categories,
             'selectedCategory'=> $categoryId,
             'searchQuery'     => $search,
-        ]);
+        ], false);
     }
 
     /**
@@ -171,6 +197,59 @@ class BakerController extends Controller {
             flash('success', "Updated stock status for '" . htmlspecialchars($product['name']) . "'!");
         } else {
             $err = 'Failed to update stock status.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/baker/inventory');
+    }
+
+    /**
+     * Add estimated batter yield to product stock (POST / AJAX)
+     */
+    public function addStock(): void {
+        $productId = (int)($_POST['product_id'] ?? 0);
+        $amount = (int)($_POST['amount'] ?? 0);
+
+        if ($productId <= 0 || $amount <= 0 || $amount > 1000) {
+            $err = 'Please enter a valid stock amount between 1 and 1000.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 422);
+            }
+            flash('error', $err);
+            $this->redirect('/baker/inventory');
+            return;
+        }
+
+        $product = $this->productModel->findById($productId);
+        if (!$product) {
+            $err = 'Product not found.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 404);
+            }
+            flash('error', $err);
+            $this->redirect('/baker/inventory');
+            return;
+        }
+
+        $newStock = $this->productModel->addStock($productId, $amount);
+        if ($newStock !== null) {
+            $msg = "Added {$amount} to '" . $product['name'] . "' (New stock: {$newStock}).";
+            if ($this->isAjax()) {
+                $this->json([
+                    'success'      => true,
+                    'message'      => $msg,
+                    'product_id'   => $productId,
+                    'added'        => $amount,
+                    'stock'        => $newStock,
+                    'is_available' => $newStock > 0,
+                ]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Failed to add stock.';
             if ($this->isAjax()) {
                 $this->json(['success' => false, 'error' => $err], 500);
             }

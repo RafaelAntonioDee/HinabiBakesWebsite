@@ -367,6 +367,9 @@ function checkoutPage() {
         },
 
         showError(alertBox, message) {
+            if (window.showNotification) {
+                window.showNotification(message, 'error');
+            }
             if (alertBox) {
                 alertBox.className = 'p-4 mb-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-sm font-medium';
                 alertBox.textContent = message;

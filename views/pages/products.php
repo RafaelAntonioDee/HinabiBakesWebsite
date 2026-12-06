@@ -182,10 +182,18 @@
                 </div>
 
                 <!-- Separate Card Footer: Quantity stepper and add-to-cart (clicks do not open the details modal) -->
-                <div class="px-6 py-3.5 bg-amber-50/50 border-t border-amber-100 flex items-center justify-between gap-2"
+                <div class="px-6 py-3.5 bg-amber-50/50 border-t border-amber-100"
                      x-data="{
-                         qty: 1, min: 1, max: <?= max(1, min(99, (int)($item['stock'] ?? 99))) ?>, added: false, adding: false,
+                         qty: 1, min: 1, max: 99, stock: <?= max(0, (int)($item['stock'] ?? 0)) ?>, added: false, adding: false,
                          unitPrice: <?= json_encode((float)($item['price'] ?? 0)) ?>,
+                         isOverStock() {
+                             return (parseInt(this.qty, 10) || this.min) > this.stock;
+                         },
+                         onQtyInput(val) {
+                             const cleaned = String(val).replace(/\D/g, '');
+                             const parsed = parseInt(cleaned, 10);
+                             this.qty = (!isNaN(parsed) && parsed > this.max) ? this.max : cleaned;
+                         },
                          clampQty() {
                              const parsed = parseInt(this.qty, 10);
                              this.qty = isNaN(parsed) ? this.min : Math.max(this.min, Math.min(this.max, parsed));
@@ -195,8 +203,8 @@
                              return '₱' + (this.unitPrice * q).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                          },
                          add() {
-                             if (this.adding) return;
                              this.clampQty();
+                             if (this.adding || this.isOverStock()) return;
                              this.adding = true;
                              quickAddToCart(
                                  <?= $itemId ?>,
@@ -214,6 +222,7 @@
                      }"
                      @click.stop
                      @keydown.stop>
+                    <div class="flex items-center justify-between gap-2">
 
                     <?php if ($isAvailable): ?>
                         <!-- Quantity stepper -->
@@ -230,7 +239,7 @@
                             <input type="text"
                                    inputmode="numeric"
                                    x-model="qty"
-                                   @input="qty = String(qty).replace(/\D/g, '')"
+                                   @input="onQtyInput($event.target.value)"
                                    @change="clampQty()"
                                    @blur="clampQty()"
                                    aria-label="Quantity of <?= e($item['name']) ?>"
@@ -249,12 +258,12 @@
                         <!-- Add to cart button with total price -->
                         <button type="button"
                                 @click="add()"
-                                :disabled="adding"
+                                :disabled="adding || isOverStock()"
                                 data-add-to-cart
                                 data-product-id="<?= $itemId ?>"
                                 aria-label="Add <?= e($item['name']) ?> to cart"
-                                class="h-9 px-3 inline-flex items-center justify-center gap-1.5 text-white text-xs font-semibold whitespace-nowrap rounded-lg shadow transition duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-800 focus:ring-offset-1"
-                                :class="added ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-800 hover:bg-amber-900'">
+                                class="h-9 px-3 inline-flex items-center justify-center gap-1.5 text-white text-xs font-semibold whitespace-nowrap rounded-lg shadow transition duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-800 focus:ring-offset-1"
+                                :class="added ? 'bg-emerald-600 hover:bg-emerald-700' : (isOverStock() ? 'bg-stone-400' : 'bg-amber-800 hover:bg-amber-900')">
                             <svg x-show="!added" class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>
                             </svg>
@@ -266,6 +275,16 @@
                     <?php else: ?>
                         <!-- Sold out state -->
                         <span class="bg-rose-100 text-rose-700 text-[10px] uppercase font-bold px-2.5 py-1 rounded-full">Sold Out</span>
+                    <?php endif; ?>
+                    </div>
+                    <?php if ($isAvailable): ?>
+                        <div x-show="isOverStock()" x-cloak class="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-amber-100/80 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-950">
+                            <span>Only <strong x-text="stock"></strong> in stock. You can pre-order more!</span>
+                            <a href="<?= url('/contact') ?>?item=<?= urlencode(($item['name'] ?? '') . ' (Pre-order)') ?>"
+                               class="font-bold text-amber-900 hover:text-amber-950 underline whitespace-nowrap">
+                                Pre-Order
+                            </a>
+                        </div>
                     <?php endif; ?>
                 </div>
             </div>

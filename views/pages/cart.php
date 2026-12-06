@@ -48,12 +48,13 @@
                                         <input type="text"
                                                inputmode="numeric"
                                                :value="item.qty"
-                                               @input="$event.target.value = $event.target.value.replace(/\D/g, '')"
+                                               @input="onQtyInput(index, $event.target.value, $event.target)"
                                                @change="setQty(index, $event.target.value, $event.target)"
+                                               @blur="setQty(index, $event.target.value, $event.target)"
                                                aria-label="Quantity"
                                                class="w-12 py-1.5 text-sm font-semibold text-gray-800 bg-white text-center border-x border-gray-200 focus:outline-none focus:bg-amber-50/40">
                                         <button type="button" @click="updateQty(index, 1)"
-                                                :disabled="item.qty >= maxQtyFor(item)"
+                                                :disabled="item.qty >= 99"
                                                 class="px-3 py-1.5 text-gray-600 hover:bg-amber-50 transition text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                                         </button>
@@ -67,6 +68,13 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>
                                         </svg>
                                     </button>
+                                </div>
+                                <div x-show="isItemOverStock(item)" x-cloak class="mt-2 flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-950">
+                                    <span>Only <strong x-text="maxQtyFor(item)"></strong> in stock. You can pre-order more!</span>
+                                    <a :href="'<?= url('/contact') ?>?item=' + encodeURIComponent((item.name || 'Item') + ' (Pre-order)')"
+                                       class="font-bold text-amber-800 hover:text-amber-950 underline whitespace-nowrap">
+                                        Pre-Order
+                                    </a>
                                 </div>
                             </div>
                         </div>
@@ -102,7 +110,11 @@
 
                 <div x-show="cartError" x-cloak class="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium" x-text="cartError"></div>
 
-                <div x-show="!canCheckout()" x-cloak class="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+                <div x-show="hasStockIssue()" x-cloak class="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    One or more items exceed available stock. Adjust quantities to available stock or use Pre-Order before checking out.
+                </div>
+
+                <div x-show="!isSubtotalEnough()" x-cloak class="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
                     Minimum order is <strong>₱100.00</strong>. Add <strong x-text="'₱' + amountToMinimum().toFixed(2)"></strong> more to proceed to checkout.
                 </div>
 
@@ -142,15 +154,28 @@ function cartPage() {
         orderNote: sessionStorage.getItem('hinabi_order_note') || '',
         cartError: '',
         syncTimers: {},
+        syncVersions: {},
         pendingPrevQty: {},
 
         maxQtyFor(item) {
             const stock = parseInt(item && item.stock, 10);
-            return (!isNaN(stock) && stock > 0) ? Math.min(99, stock) : 99;
+            return (!isNaN(stock) && stock >= 0) ? Math.min(99, stock) : 99;
+        },
+
+        isItemOverStock(item) {
+            return (parseInt(item && item.qty, 10) || 1) > this.maxQtyFor(item);
+        },
+
+        hasStockIssue() {
+            return this.items.some(i => this.isItemOverStock(i) || (parseInt(i.stock, 10) || 0) <= 0);
+        },
+
+        isSubtotalEnough() {
+            return this.subtotal() >= 100;
         },
 
         canCheckout() {
-            return this.subtotal() >= 100;
+            return this.isSubtotalEnough() && !this.hasStockIssue();
         },
 
         amountToMinimum() {
@@ -186,6 +211,8 @@ function cartPage() {
             if (this.syncTimers[cartId]) {
                 clearTimeout(this.syncTimers[cartId]);
             }
+            const nextVer = (this.syncVersions[cartId] || 0) + 1;
+            this.syncVersions[cartId] = nextVer;
 
             this.syncTimers[cartId] = setTimeout(() => {
                 delete this.syncTimers[cartId];
@@ -200,9 +227,10 @@ function cartPage() {
                     headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
                     data: JSON.stringify({ cart_id: cartId, quantity: targetQty })
                 }).done((res) => {
+                    if (this.syncVersions[cartId] !== nextVer) return;
                     if (res && res.success) {
                         this.cartError = '';
-                        if (!this.syncTimers[cartId]) {
+                        if (!this.syncTimers[cartId] && !this.hasStockIssue()) {
                             this.items = normalize(res.items);
                             window.dispatchEvent(new CustomEvent('cart-updated', { detail: res }));
                         }
@@ -216,6 +244,7 @@ function cartPage() {
                         }
                     }
                 }).fail((xhr) => {
+                    if (this.syncVersions[cartId] !== nextVer) return;
                     const json = xhr && xhr.responseJSON ? xhr.responseJSON : null;
                     this.cartError = (json && (json.error || json.message)) ? (json.error || json.message) : 'Could not update quantity.';
                     const target = this.items.find(i => i.id === cartId);
@@ -228,14 +257,49 @@ function cartPage() {
             }, 250);
         },
 
+        onQtyInput(index, rawValue, inputEl) {
+            const item = this.items[index];
+            if (!item) return;
+            const cleaned = String(rawValue).replace(/\D/g, '');
+            if (inputEl && inputEl.value !== cleaned) inputEl.value = cleaned;
+            if (cleaned === '') return;
+            const parsed = parseInt(cleaned, 10);
+            if (isNaN(parsed)) return;
+            const clamped = Math.max(1, Math.min(99, parsed));
+            if (inputEl && parsed > 99) inputEl.value = 99;
+
+            if (clamped > this.maxQtyFor(item)) {
+                if (this.syncTimers[item.id]) {
+                    clearTimeout(this.syncTimers[item.id]);
+                    delete this.syncTimers[item.id];
+                }
+                this.syncVersions[item.id] = (this.syncVersions[item.id] || 0) + 1;
+                item.qty = clamped;
+                item.quantity = clamped;
+                item.sub_total = (parseFloat(item.price) * clamped).toFixed(2);
+                this.emitCartUpdated();
+            }
+        },
+
         setQty(index, rawValue, inputEl) {
             const item = this.items[index];
             if (!item) return;
             this.cartError = '';
-            const maxQty = this.maxQtyFor(item);
             const parsed = parseInt(rawValue, 10);
-            const clamped = isNaN(parsed) ? 1 : Math.max(1, Math.min(maxQty, parsed));
+            const clamped = isNaN(parsed) ? 1 : Math.max(1, Math.min(99, parsed));
             if (inputEl) inputEl.value = clamped;
+            if (clamped > this.maxQtyFor(item)) {
+                if (this.syncTimers[item.id]) {
+                    clearTimeout(this.syncTimers[item.id]);
+                    delete this.syncTimers[item.id];
+                }
+                this.syncVersions[item.id] = (this.syncVersions[item.id] || 0) + 1;
+                item.qty = clamped;
+                item.quantity = clamped;
+                item.sub_total = (parseFloat(item.price) * clamped).toFixed(2);
+                this.emitCartUpdated();
+                return;
+            }
             if (clamped === item.qty) return;
             this.scheduleSync(index, clamped);
         },
@@ -249,8 +313,20 @@ function cartPage() {
                 this.removeItem(index);
                 return;
             }
-            const clamped = Math.min(this.maxQtyFor(item), newQty);
+            const clamped = Math.min(99, newQty);
             if (clamped === item.qty) return;
+            if (clamped > this.maxQtyFor(item)) {
+                if (this.syncTimers[item.id]) {
+                    clearTimeout(this.syncTimers[item.id]);
+                    delete this.syncTimers[item.id];
+                }
+                this.syncVersions[item.id] = (this.syncVersions[item.id] || 0) + 1;
+                item.qty = clamped;
+                item.quantity = clamped;
+                item.sub_total = (parseFloat(item.price) * clamped).toFixed(2);
+                this.emitCartUpdated();
+                return;
+            }
             this.scheduleSync(index, clamped);
         },
 

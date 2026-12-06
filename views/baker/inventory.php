@@ -3,8 +3,8 @@
 <!-- Page Header -->
 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-amber-100 mb-6 gap-4">
     <div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">Inventory &amp; Availability</h1>
-        <p class="text-sm text-stone-500 mt-1">Toggle cookie flavors and cakes as In Stock or Sold Out. Changes reflect immediately on the customer menu.</p>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">Kitchen Inventory &amp; Stock</h1>
+        <p class="text-sm text-stone-500 mt-1">Add estimated batter yield to update available stock for cookies and mini cakes. Changes reflect immediately on the customer menu.</p>
     </div>
     <a href="<?= url('/baker') ?>" class="inline-flex items-center gap-1 text-xs text-amber-800 hover:text-amber-900 font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3 py-2 rounded-lg transition">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -50,17 +50,20 @@
         </div>
     <?php else: ?>
         <?php foreach ($products as $item): ?>
-            <?php $isAvailable = ((int)($item['stock'] ?? 0) > 0) && !empty($item['is_active']); ?>
-            <div class="bg-white rounded-2xl shadow-sm border <?= $isAvailable ? 'border-amber-100' : 'border-rose-300' ?> overflow-hidden flex flex-col justify-between hover:shadow-md transition">
+            <?php
+                $stockQty = max(0, (int)($item['stock'] ?? 0));
+                $isAvailable = ($stockQty > 0) && !empty($item['is_active']);
+            ?>
+            <div class="bg-white rounded-2xl shadow-sm border <?= $isAvailable ? 'border-amber-100' : 'border-rose-300' ?> overflow-hidden flex flex-col justify-between hover:shadow-md transition" data-inventory-card>
                 <div>
                     <!-- Product Image -->
                     <div class="relative h-44 overflow-hidden bg-stone-100">
                         <img src="<?= e($item['image_url']) ?>" alt="<?= e($item['name']) ?>" class="w-full h-full object-cover">
                         <div class="absolute top-2.5 right-2.5">
                             <?php if ($isAvailable): ?>
-                                <span class="bg-emerald-600/90 backdrop-blur-sm text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full shadow">In Stock</span>
+                                <span data-stock-badge class="bg-emerald-600/90 backdrop-blur-sm text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full shadow">In Stock (<?= $stockQty ?>)</span>
                             <?php else: ?>
-                                <span class="bg-rose-600/90 backdrop-blur-sm text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full shadow">Sold Out</span>
+                                <span data-stock-badge class="bg-rose-600/90 backdrop-blur-sm text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full shadow">Sold Out (0)</span>
                             <?php endif; ?>
                         </div>
                         <div class="absolute bottom-2.5 left-2.5">
@@ -78,21 +81,28 @@
                         <p class="text-xs text-stone-500 line-clamp-2 mb-3"><?= e($item['description'] ?? '') ?></p>
                     </div>
                 </div>
-                <!-- Toggle Action -->
+                <!-- Add Stock from Batter Yield -->
                 <div class="p-5 pt-0">
-                    <form action="<?= url('/baker/inventory/toggle') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="baker-toggle-stock-form">
+                    <form action="<?= url('/baker/inventory/add-stock') ?>" method="POST"
+                          data-product-name="<?= e($item['name']) ?>"
+                          class="baker-add-stock-form space-y-2">
                         <input type="hidden" name="product_id" value="<?= (int)$item['id'] ?>">
-                        <?php if ($isAvailable): ?>
-                            <button type="submit" class="w-full bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-300 font-bold py-2 px-4 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-                                Mark as Sold Out
+                        <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                            Batter Yield to Add
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <input type="number"
+                                   name="amount"
+                                   min="1"
+                                   max="1000"
+                                   required
+                                   placeholder="e.g. 24"
+                                   class="w-full px-3 py-2 text-xs font-semibold text-stone-800 bg-stone-50 border border-stone-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-700 focus:border-amber-700 transition">
+                            <button type="submit"
+                                    class="bg-amber-800 hover:bg-amber-900 text-white font-bold py-2 px-4 rounded-xl text-xs shadow transition whitespace-nowrap cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                                Add Stock
                             </button>
-                        <?php else: ?>
-                            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
-                                Mark as In Stock
-                            </button>
-                        <?php endif; ?>
+                        </div>
                     </form>
                 </div>
             </div>
@@ -100,22 +110,126 @@
     <?php endif; ?>
 </div>
 
+<!-- In-Page Add Stock Confirmation Modal -->
+<div id="addStockConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true" aria-labelledby="add-stock-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center flex-shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+                </svg>
+            </div>
+            <div>
+                <h3 id="add-stock-modal-title" class="text-base font-bold text-stone-900">Confirm Add Stock</h3>
+                <p id="add-stock-modal-message" class="text-sm text-stone-600 mt-1"></p>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-amber-50">
+            <button type="button" id="cancelAddStockBtn"
+                    class="px-4 py-2 border border-stone-300 text-stone-700 rounded-xl text-xs font-semibold hover:bg-stone-50 transition cursor-pointer">
+                Cancel
+            </button>
+            <button type="button" id="confirmAddStockBtn"
+                    class="px-5 py-2 bg-amber-800 hover:bg-amber-900 text-white rounded-xl text-xs font-bold shadow transition cursor-pointer disabled:opacity-60">
+                Yes, Add Stock
+            </button>
+        </div>
+    </div>
+</div>
+
 <script>
 $(document).ready(function() {
-    $(document).on('ajax:success', '.baker-toggle-stock-form', function(e, res) {
-        if (!res) return;
-        const $btn = $(this).find('button[type="submit"]');
-        if (res.is_available) {
-            $btn
-                .removeClass('bg-emerald-600 hover:bg-emerald-700 text-white shadow')
-                .addClass('bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-300')
-                .html('<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg> Mark as Sold Out');
-        } else {
-            $btn
-                .removeClass('bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-300')
-                .addClass('bg-emerald-600 hover:bg-emerald-700 text-white shadow')
-                .html('<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg> Mark as In Stock');
+    let pendingForm = null;
+    let pendingAmount = 0;
+
+    function showBanner(type, message) {
+        const $alert = $('#portal-ajax-alert');
+        if (!$alert.length) return;
+        const classes = type === 'success'
+            ? 'p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-sm font-medium'
+            : 'p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-sm font-medium';
+        $alert.removeClass('hidden').html(
+            '<div class="' + classes + '">' + $('<div>').text(message).html() + '</div>'
+        );
+    }
+
+    function closeConfirmModal() {
+        $('#addStockConfirmModal').addClass('hidden');
+        pendingForm = null;
+        pendingAmount = 0;
+    }
+
+    $('#cancelAddStockBtn').on('click', closeConfirmModal);
+    $('#addStockConfirmModal').on('click', function(e) {
+        if (e.target === this) closeConfirmModal();
+    });
+
+    $(document).on('submit', '.baker-add-stock-form', function(e) {
+        e.preventDefault();
+        const $form = $(this);
+        if ($form.data('submitting')) return;
+
+        const productName = $form.data('product-name') || 'this product';
+        const amountInput = $form.find('input[name="amount"]');
+        const amount = parseInt(amountInput.val(), 10);
+        if (isNaN(amount) || amount < 1 || amount > 1000) {
+            showBanner('error', 'Please enter a valid yield amount between 1 and 1000.');
+            amountInput.focus();
+            return;
         }
+
+        pendingForm = $form;
+        pendingAmount = amount;
+        $('#add-stock-modal-message').text('Are you sure you want to add ' + amount + ' to "' + productName + '" stock?');
+        $('#addStockConfirmModal').removeClass('hidden');
+    });
+
+    $('#confirmAddStockBtn').on('click', function() {
+        if (!pendingForm) return;
+        const $form = pendingForm;
+        const amountInput = $form.find('input[name="amount"]');
+        const $btn = $form.find('button[type="submit"]');
+        const $confirmBtn = $(this);
+        const originalText = $btn.text();
+
+        $form.data('submitting', true);
+        $btn.prop('disabled', true).text('Saving...');
+        $confirmBtn.prop('disabled', true).text('Saving...');
+
+        $.ajax({
+            url: $form.attr('action'),
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+        .done(function(res) {
+            if (res && res.success) {
+                const $card = $form.closest('[data-inventory-card]');
+                const $badge = $card.find('[data-stock-badge]');
+                if (res.stock > 0) {
+                    $card.removeClass('border-rose-300').addClass('border-amber-100');
+                    $badge
+                        .removeClass('bg-rose-600/90')
+                        .addClass('bg-emerald-600/90')
+                        .text('In Stock (' + res.stock + ')');
+                }
+                amountInput.val('');
+                showBanner('success', res.message || 'Stock updated.');
+            } else {
+                showBanner('error', (res && res.error) ? res.error : 'Failed to update stock.');
+            }
+        })
+        .fail(function(xhr) {
+            const json = xhr.responseJSON || {};
+            showBanner('error', json.error || 'Could not connect to server.');
+        })
+        .always(function() {
+            $form.data('submitting', false);
+            $btn.prop('disabled', false).text(originalText);
+            $confirmBtn.prop('disabled', false).text('Yes, Add Stock');
+            closeConfirmModal();
+        });
     });
 });
 </script>

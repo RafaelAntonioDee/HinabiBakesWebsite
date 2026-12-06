@@ -15,9 +15,14 @@
 </div>
 
 <!-- Status Filter Tabs -->
+<?php
+    $activeQueueCount = (int)($stats['pending_count'] ?? 0)
+        + (int)($stats['baking_count'] ?? 0)
+        + (int)($stats['ready_count'] ?? 0);
+?>
 <div class="flex flex-wrap gap-2 mb-6">
     <a href="<?= url('/baker/orders') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition <?= ($currentFilter === null) ? 'bg-amber-900 text-white shadow' : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200' ?>">
-        All Orders (<?= (int)($stats['total_orders'] ?? 0) ?>)
+        Active Queue (<?= $activeQueueCount ?>)
     </a>
     <a href="<?= url('/baker/orders?status=1') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($currentFilter === 1) ? 'bg-amber-600 text-white shadow' : 'bg-white text-amber-800 hover:bg-amber-50 border border-amber-200' ?>">
         Pending
@@ -35,12 +40,6 @@
         Ready for Delivery
         <span class="px-1.5 rounded-full text-[10px] <?= ($currentFilter === 3) ? 'bg-blue-800 text-white' : 'bg-blue-100 text-blue-900' ?>">
             <?= (int)($stats['ready_count'] ?? 0) ?>
-        </span>
-    </a>
-    <a href="<?= url('/baker/orders?status=4') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($currentFilter === 4) ? 'bg-emerald-700 text-white shadow' : 'bg-white text-emerald-800 hover:bg-emerald-50 border border-emerald-200' ?>">
-        Completed
-        <span class="px-1.5 rounded-full text-[10px] <?= ($currentFilter === 4) ? 'bg-emerald-900 text-white' : 'bg-emerald-100 text-emerald-900' ?>">
-            <?= (int)($stats['completed_count'] ?? 0) ?>
         </span>
     </a>
 </div>

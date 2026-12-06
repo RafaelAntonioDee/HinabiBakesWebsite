@@ -133,18 +133,26 @@
                                     type="text"
                                     inputmode="numeric"
                                     x-model.number="orderQuantity"
-                                    @input="orderQuantity = String(orderQuantity).replace(/\D/g, '')"
-                                    @change="orderQuantity = Math.max(1, Math.min(maxModalQty(), parseInt(orderQuantity, 10) || 1))"
+                                    @input="onModalQtyInput($event.target.value)"
+                                    @change="orderQuantity = Math.max(1, Math.min(99, parseInt(orderQuantity, 10) || 1))"
                                     class="w-12 text-center text-sm font-bold text-amber-950 border-x border-gray-200 py-1.5 focus:outline-none"
                                 >
                                 <button
                                     type="button"
-                                    @click="orderQuantity = Math.min(maxModalQty(), (parseInt(orderQuantity, 10) || 1) + 1)"
-                                    :disabled="(parseInt(orderQuantity, 10) || 1) >= maxModalQty()"
+                                    @click="orderQuantity = Math.min(99, (parseInt(orderQuantity, 10) || 1) + 1)"
+                                    :disabled="(parseInt(orderQuantity, 10) || 1) >= 99"
                                     class="px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-amber-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                                     aria-label="Increase quantity"
                                 >+</button>
                             </div>
+                        </div>
+
+                        <div x-show="isModalOverStock()" x-cloak class="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950">
+                            <span>Only <strong x-text="maxModalQty()"></strong> in stock. You can pre-order more!</span>
+                            <a :href="'<?= url('/contact') ?>?item=' + encodeURIComponent((activeProduct ? activeProduct.name : 'Item') + ' (Pre-order)')"
+                               class="font-bold text-amber-800 hover:text-amber-950 underline whitespace-nowrap">
+                                Pre-Order
+                            </a>
                         </div>
 
                         <div>
@@ -165,8 +173,8 @@
                             id="modal-add-to-cart-btn"
                             type="button"
                             @click="addToCart()"
-                            :disabled="addingToCart || addedToCart"
-                            :class="(addingToCart || addedToCart) ? 'pointer-events-none opacity-60 cursor-not-allowed' : ''"
+                            :disabled="addingToCart || addedToCart || isModalOverStock()"
+                            :class="(addingToCart || addedToCart || isModalOverStock()) ? 'pointer-events-none opacity-60 cursor-not-allowed' : ''"
                             class="w-full bg-amber-800 hover:bg-amber-900 active:bg-amber-950 text-white font-bold py-3 px-4 rounded-xl shadow text-sm text-center transition duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                         >
                             <svg x-show="!addedToCart && !addingToCart" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -371,6 +379,7 @@ function productCatalog() {
         orderNote: '',
         addedToCart: false,
         addingToCart: false,
+        stockLimitReached: false,
         loggedInUser: <?= json_encode($sessionUser) ?>,
         loggedInUserId: <?= json_encode($sessionUserId) ?>,
         isLoggedIn: <?= json_encode($isLoggedIn) ?>,
@@ -417,7 +426,17 @@ function productCatalog() {
 
         maxModalQty() {
             const stock = this.activeProduct ? parseInt(this.activeProduct.stock, 10) : 99;
-            return (!isNaN(stock) && stock > 0) ? Math.min(99, stock) : 99;
+            return (!isNaN(stock) && stock >= 0) ? Math.min(99, stock) : 99;
+        },
+
+        isModalOverStock() {
+            return (parseInt(this.orderQuantity, 10) || 1) > this.maxModalQty();
+        },
+
+        onModalQtyInput(val) {
+            const cleaned = String(val).replace(/\D/g, '');
+            const parsed = parseInt(cleaned, 10);
+            this.orderQuantity = (!isNaN(parsed) && parsed > 99) ? 99 : cleaned;
         },
 
         sendAddToCart(productId, quantity, note, onSuccess, onAlways) {
@@ -473,7 +492,7 @@ function productCatalog() {
         },
 
         addToCart() {
-            if (!this.activeProduct || _modalAddLocked || this.addingToCart || this.addedToCart) return;
+            if (!this.activeProduct || _modalAddLocked || this.addingToCart || this.addedToCart || this.isModalOverStock()) return;
             _modalAddLocked = true;
             this.addingToCart = true;
             const btn = document.getElementById('modal-add-to-cart-btn');
@@ -508,6 +527,7 @@ function productCatalog() {
             this.orderNote = '';
             this.addedToCart = false;
             this.addingToCart = false;
+            this.stockLimitReached = false;
             const summary = this.getSummary();
             if (summary && summary.user_review) {
                 this.userRating = summary.user_review.rating || 5;
@@ -527,6 +547,7 @@ function productCatalog() {
             this.orderNote = '';
             this.addingToCart = false;
             this.addedToCart = false;
+            this.stockLimitReached = false;
             document.body.classList.remove('overflow-hidden');
         },
 

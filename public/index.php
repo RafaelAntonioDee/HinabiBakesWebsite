@@ -68,10 +68,12 @@ $router->post('/orders/cancel', [OrderController::class, 'cancel']);
 
 // 8. Baker Kitchen Routes (RBAC: Baker & Admin)
 $router->get('/baker', [BakerController::class, 'index']);
+$router->get('/baker/dashboard/live', [BakerController::class, 'liveData']);
 $router->get('/baker/orders', [BakerController::class, 'orders']);
 $router->post('/baker/orders/status', [BakerController::class, 'updateOrderStatus']);
 $router->get('/baker/inventory', [BakerController::class, 'inventory']);
 $router->post('/baker/inventory/toggle', [BakerController::class, 'toggleStock']);
+$router->post('/baker/inventory/add-stock', [BakerController::class, 'addStock']);
 
 // 9. Administrator Routes (RBAC: Admin Only)
 $router->get('/admin', [AdminController::class, 'index']);

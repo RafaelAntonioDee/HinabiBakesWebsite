@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Core\Model;
+use PDO;
 use PDOException;
 
 class Product extends Model {
@@ -277,6 +278,33 @@ class Product extends Model {
     }
 
     /**
+     * Add batter/yield amount to a product's stock and return the new stock count.
+     */
+    public function addStock(int $id, int $amount): ?int {
+        if ($this->db === null || $id <= 0 || $amount <= 0) {
+            return null;
+        }
+        try {
+            $isPgsql = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+            if ($isPgsql) {
+                $stmt = $this->db->prepare("UPDATE products SET stock = COALESCE(stock, 0) + :amount WHERE id = :id RETURNING stock");
+                $stmt->execute([':amount' => $amount, ':id' => $id]);
+                $val = $stmt->fetchColumn();
+                return ($val === false) ? null : (int)$val;
+            }
+            $stmt = $this->db->prepare("UPDATE products SET stock = COALESCE(stock, 0) + :amount WHERE id = :id");
+            $stmt->execute([':amount' => $amount, ':id' => $id]);
+            $sel = $this->db->prepare("SELECT stock FROM products WHERE id = :id LIMIT 1");
+            $sel->execute([':id' => $id]);
+            $val = $sel->fetchColumn();
+            return ($val === false) ? null : (int)$val;
+        } catch (PDOException $e) {
+            error_log("Error adding stock for product {$id}: " . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
      * Create product
      */
     public function createProduct(array $data): bool {
@@ -313,8 +341,7 @@ class Product extends Model {
                         category_id = :category_id, 
                         price = :price, 
                         image_url = :image_url, 
-                        is_active = :is_active, 
-                        stock = :stock 
+                        is_active = :is_active 
                     WHERE id = :id";
             $stmt = $this->db->prepare($sql);
             return $stmt->execute([
@@ -325,7 +352,6 @@ class Product extends Model {
                 ':price'       => $data['price'] ?? 0.00,
                 ':image_url'   => $data['image_url'] ?? '',
                 ':is_active'   => isset($data['is_active']) ? (int)$data['is_active'] : 1,
-                ':stock'       => max(0, (int)($data['stock'] ?? 0)),
                 ':id'          => $id,
             ]);
         } catch (PDOException $e) {

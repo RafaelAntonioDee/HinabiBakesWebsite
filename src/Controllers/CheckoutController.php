@@ -31,6 +31,14 @@ class CheckoutController extends Controller {
             return;
         }
 
+        // Validate every cart item is still active and within available stock before showing checkout
+        $stockError = $this->validateCartStock($cart);
+        if ($stockError !== null) {
+            flash('error', $stockError);
+            $this->redirect('/cart');
+            return;
+        }
+
         $user = (new User())->findById($userId) ?? ['full_name' => Session::name(), 'phone_number' => ''];
         $addressModel = new Address();
         $addresses = $addressModel->getAllByUserId($userId);
@@ -78,6 +86,16 @@ class CheckoutController extends Controller {
             }
             flash('error', 'Your cart is empty.');
             $this->redirect('/products');
+            return;
+        }
+
+        $stockError = $this->validateCartStock($cart);
+        if ($stockError !== null) {
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'message' => $stockError], 422);
+            }
+            flash('error', $stockError);
+            $this->redirect('/cart');
             return;
         }
 
@@ -171,6 +189,35 @@ class CheckoutController extends Controller {
         $freeDeliveryThreshold = 50.00;
         $standardFee = 5.00;
         return ($subtotal >= $freeDeliveryThreshold) ? 0.00 : $standardFee;
+    }
+
+    /**
+     * Ensure every item in the cart is active and total requested quantity per product does not exceed stock.
+     */
+    private function validateCartStock(array $cart): ?string {
+        $qtyByProduct = [];
+        $metaByProduct = [];
+        foreach ($cart as $item) {
+            $pid = (int)($item['product_id'] ?? 0);
+            $qtyByProduct[$pid] = ($qtyByProduct[$pid] ?? 0) + (int)($item['quantity'] ?? 0);
+            $metaByProduct[$pid] = [
+                'name'      => $item['name'] ?? 'Item',
+                'is_active' => !empty($item['is_active']),
+                'stock'     => max(0, (int)($item['stock'] ?? 0)),
+            ];
+        }
+
+        foreach ($qtyByProduct as $pid => $requestedQty) {
+            $meta = $metaByProduct[$pid];
+            if (!$meta['is_active'] || $meta['stock'] <= 0) {
+                return "{$meta['name']} is currently sold out. Please remove it from your cart before checking out.";
+            }
+            if ($requestedQty > $meta['stock']) {
+                return "Only {$meta['stock']} {$meta['name']} left in stock (you have {$requestedQty} in your cart). Please adjust your cart.";
+            }
+        }
+
+        return null;
     }
 
     /**

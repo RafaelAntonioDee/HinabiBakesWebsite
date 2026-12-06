@@ -48,7 +48,7 @@ class AdminController extends Controller {
             'recentUsers'    => $recentUsers,
             'totalProducts'  => count($products),
             'inquiriesCount' => $inquiriesCount,
-        ]);
+        ], false);
     }
 
     /**
@@ -69,7 +69,7 @@ class AdminController extends Controller {
             'userStats'    => $userStats,
             'search'       => $search,
             'roleFilter'   => $roleFilter,
-        ]);
+        ], false);
     }
 
     /**
@@ -247,7 +247,7 @@ class AdminController extends Controller {
             'statuses'     => $statuses,
             'currentFilter'=> $statusFilter,
             'stats'        => $stats,
-        ]);
+        ], false);
     }
 
     /**
@@ -308,7 +308,7 @@ class AdminController extends Controller {
             'categories'      => $categories,
             'selectedCategory'=> $categoryId,
             'search'          => $search,
-        ]);
+        ], false);
     }
 
     /**
@@ -323,7 +323,6 @@ class AdminController extends Controller {
         $price = (float)($_POST['price'] ?? 0.00);
         $imageUrl = trim($_POST['image_url'] ?? '');
         $isActive = isset($_POST['is_active']) ? 1 : 0;
-        $stock = max(0, (int)($_POST['stock'] ?? 0));
 
         $existingProduct = $id > 0 ? $this->productModel->findById($id) : null;
         if ($id > 0 && !$existingProduct) {
@@ -383,13 +382,13 @@ class AdminController extends Controller {
             'price'        => $price,
             'image_url'    => $imageUrl,
             'is_active'    => $isActive,
-            'stock'        => $stock,
         ];
 
         if ($id > 0) {
             $saved = $this->productModel->updateProduct($id, $data);
             $msg = $saved ? "Updated '{$name}'!" : 'Failed to update product.';
         } else {
+            $data['stock'] = 0;
             $saved = $this->productModel->createProduct($data);
             $msg = $saved ? "Created new item '{$name}'!" : 'Failed to create product.';
         }
@@ -460,6 +459,6 @@ class AdminController extends Controller {
         $this->view('admin/inquiries', [
             'pageTitle' => 'Contact Inquiries - Hinabi Bakes',
             'inquiries' => $inquiries,
-        ]);
+        ], false);
     }
 }

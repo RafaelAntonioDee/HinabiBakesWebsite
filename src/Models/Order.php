@@ -111,7 +111,8 @@ class Order extends Model {
     /**
      * Get all orders with customer details, address, status, and payment
      */
-    public function getAllOrders(?int $statusId = null, int $limit = 100): array {
+    public function getAllOrders(?int $statusId = null, int $limit = 100, string $orderDir = 'DESC'): array {
+        $dir = strtoupper($orderDir) === 'ASC' ? 'ASC' : 'DESC';
         $sql = "SELECT o.*, 
                        u.full_name AS customer_name, 
                        u.email AS customer_email,
@@ -135,7 +136,7 @@ class Order extends Model {
             $params[':status'] = $statusId;
         }
 
-        $sql .= " ORDER BY o.id DESC LIMIT " . (int)$limit;
+        $sql .= " ORDER BY o.created_at {$dir}, o.id {$dir} LIMIT " . (int)$limit;
 
         try {
             $stmt = $this->getDb()->prepare($sql);
@@ -310,9 +311,8 @@ class Order extends Model {
             $db->beginTransaction();
 
             $cartStmt = $db->prepare(
-                "SELECT c.id, c.product_id, c.quantity, c.customer_note, p.name, p.price, p.stock, p.is_active
+                "SELECT c.id, c.product_id, c.quantity, c.customer_note
                  FROM carts c
-                 INNER JOIN products p ON c.product_id = p.id
                  WHERE c.user_id = :user_id
                  ORDER BY c.id ASC"
             );
@@ -324,6 +324,30 @@ class Order extends Model {
                 return ['success' => false, 'error' => 'Your cart is empty.'];
             }
 
+            // Aggregate quantities per product and sort product IDs to prevent lock-order deadlocks
+            $qtyByProduct = [];
+            foreach ($cartItems as $item) {
+                $pid = (int)$item['product_id'];
+                $qtyByProduct[$pid] = ($qtyByProduct[$pid] ?? 0) + (int)$item['quantity'];
+            }
+            $productIds = array_keys($qtyByProduct);
+            sort($productIds, SORT_NUMERIC);
+
+            // Lock product rows (FOR UPDATE) so concurrent checkouts serialize cleanly and cannot oversell stock
+            $placeholders = implode(',', array_fill(0, count($productIds), '?'));
+            $lockStmt = $db->prepare(
+                "SELECT id, name, price, stock, is_active
+                 FROM products
+                 WHERE id IN ({$placeholders})
+                 ORDER BY id ASC
+                 FOR UPDATE"
+            );
+            $lockStmt->execute($productIds);
+            $lockedProducts = [];
+            foreach ($lockStmt->fetchAll(PDO::FETCH_ASSOC) as $pRow) {
+                $lockedProducts[(int)$pRow['id']] = $pRow;
+            }
+
             $subtotal = 0.0;
             $noteParts = [];
             $checkoutNote = trim((string)($customerNote ?? ''));
@@ -331,22 +355,29 @@ class Order extends Model {
                 $noteParts[] = $checkoutNote;
             }
 
-            $qtyByProduct = [];
+            foreach ($qtyByProduct as $pid => $totalQty) {
+                $prod = $lockedProducts[$pid] ?? null;
+                $stock = $prod ? max(0, (int)($prod['stock'] ?? 0)) : 0;
+                $itemName = $prod ? trim((string)($prod['name'] ?? 'Item')) : 'Item';
+                if (!$prod || empty($prod['is_active'])) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "{$itemName} is no longer available."];
+                }
+                if ($totalQty > $stock) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Only {$stock} {$itemName} left in stock. Please update your cart."];
+                }
+            }
+
             foreach ($cartItems as $item) {
                 $pid = (int)$item['product_id'];
                 $qty = (int)$item['quantity'];
-                $qtyByProduct[$pid] = ($qtyByProduct[$pid] ?? 0) + $qty;
-                $stock = max(0, (int)($item['stock'] ?? 0));
-                if (empty($item['is_active']) || $qtyByProduct[$pid] > $stock) {
-                    $db->rollBack();
-                    $itemName = trim((string)($item['name'] ?? 'Item'));
-                    return ['success' => false, 'error' => "Only {$stock} {$itemName} available in stock."];
-                }
+                $prod = $lockedProducts[$pid];
 
-                $subtotal += (float)$item['price'] * $qty;
+                $subtotal += (float)$prod['price'] * $qty;
                 $itemNote = trim((string)($item['customer_note'] ?? ''));
                 if ($itemNote !== '') {
-                    $itemName = trim((string)($item['name'] ?? 'Item'));
+                    $itemName = trim((string)($prod['name'] ?? 'Item'));
                     $noteParts[] = "{$itemName}: {$itemNote}";
                 }
             }
@@ -358,6 +389,24 @@ class Order extends Model {
             }
             $totalAmount = round($subtotal + $deliveryFee, 2);
             $orderNumber = 'HB-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+
+            // Deduct stock atomically with guard (stock >= :qty) to prevent negative stock
+            $deductStmt = $db->prepare(
+                "UPDATE products
+                 SET stock = stock - :qty
+                 WHERE id = :id AND stock >= :qty"
+            );
+            foreach ($qtyByProduct as $pid => $totalQty) {
+                $deductStmt->execute([
+                    ':qty' => $totalQty,
+                    ':id'  => $pid,
+                ]);
+                if ($deductStmt->rowCount() !== 1) {
+                    $db->rollBack();
+                    $itemName = trim((string)($lockedProducts[$pid]['name'] ?? 'Item'));
+                    return ['success' => false, 'error' => "{$itemName} just ran out of stock. Please update your cart."];
+                }
+            }
 
             // 1. Create payment record (1: Cash on Delivery -> status 1, 2: GCash / 3: Bank -> status 3 Pending)
             $paymentStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod'])
@@ -443,7 +492,7 @@ class Order extends Model {
                 LEFT JOIN payment_statuses ps ON pay.payment_status = ps.id
                 LEFT JOIN user_address_details ad ON o.address_id = ad.id
                 WHERE o.user_id = :user_id
-                ORDER BY o.id DESC";
+                ORDER BY o.created_at DESC, o.id DESC";
         try {
             $db = $this->getDb();
             $stmt = $db->prepare($sql);
@@ -506,6 +555,22 @@ class Order extends Model {
             if (!$order || (int)($order['status'] ?? 0) !== 1) {
                 $db->rollBack();
                 return false;
+            }
+
+            // Restore ordered quantities back to products.stock
+            $itemsStmt = $db->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = :order_id");
+            $itemsStmt->execute([':order_id' => $oid]);
+            $orderItems = $itemsStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+            $restoreStmt = $db->prepare("UPDATE products SET stock = stock + :qty WHERE id = :id");
+            foreach ($orderItems as $oi) {
+                $restoreQty = max(0, (int)($oi['quantity'] ?? 0));
+                if ($restoreQty > 0 && !empty($oi['product_id'])) {
+                    $restoreStmt->execute([
+                        ':qty' => $restoreQty,
+                        ':id'  => (int)$oi['product_id'],
+                    ]);
+                }
             }
 
             $delItems = $db->prepare("DELETE FROM order_items WHERE order_id = :order_id");
