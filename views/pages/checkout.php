@@ -336,7 +336,7 @@
     <div x-show="gcashModalOpen" x-cloak
          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
          role="dialog" aria-modal="true" style="display: none;">
-        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-6" @click.away="gcashModalOpen = false">
+        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-5 sm:p-6 max-h-[90vh] overflow-y-auto" @click.away="gcashModalOpen = false">
             <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-2.5">
                     <div class="w-9 h-9 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center">
@@ -357,7 +357,7 @@
 
             <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-4 mb-4 text-center">
                 <?php $checkoutQrUrl = gcashQrUrl(); ?>
-                <div class="w-64 h-64 mx-auto bg-white p-3 rounded-xl border border-sky-200 shadow-sm flex items-center justify-center mb-3 overflow-hidden">
+                <div class="w-48 h-48 sm:w-64 sm:h-64 mx-auto bg-white p-3 rounded-xl border border-sky-200 shadow-sm flex items-center justify-center mb-3 overflow-hidden">
                     <?php if ($checkoutQrUrl): ?>
                         <img src="<?= e($checkoutQrUrl) ?>" alt="Hinabi Bakeshop GCash QR Code" class="w-full h-full object-contain">
                     <?php else: ?>

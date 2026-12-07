@@ -239,7 +239,7 @@
 <!-- GCash Payment QR Code Modal -->
 <?php $currentQrUrl = gcashQrUrl(); ?>
 <div id="adminQrModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
-    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-md w-full p-6 space-y-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
             <div class="flex items-center gap-2">
                 <h3 class="text-base font-bold text-stone-900">GCash Payment QR Code</h3>
@@ -251,7 +251,7 @@
         </div>
 
         <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-4 text-center">
-            <div id="adminQrPreviewWrap" class="w-56 h-56 mx-auto rounded-xl border border-sky-200 bg-white p-2.5 flex items-center justify-center overflow-hidden shadow-sm">
+            <div id="adminQrPreviewWrap" class="w-44 h-44 sm:w-56 sm:h-56 mx-auto rounded-xl border border-sky-200 bg-white p-2.5 flex items-center justify-center overflow-hidden shadow-sm">
                 <?php if ($currentQrUrl): ?>
                     <img src="<?= e($currentQrUrl) ?>" alt="Current GCash QR" class="w-full h-full object-contain rounded-lg">
                 <?php else: ?>
@@ -300,7 +300,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
 <div id="adminStoreLocationModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
-    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-6 space-y-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
             <div>
                 <h3 class="text-base font-bold text-stone-900">Pin Store Location</h3>
@@ -319,7 +319,7 @@
             </button>
         </div>
 
-        <div id="storeLocationMap" class="w-full h-64 rounded-xl border border-stone-200 overflow-hidden bg-stone-100"></div>
+        <div id="storeLocationMap" class="w-full h-52 sm:h-64 rounded-xl border border-stone-200 overflow-hidden bg-stone-100"></div>
 
         <form id="adminStoreLocationForm" action="<?= url('/admin/store-location/save') ?>" method="POST" data-ajax="true" class="space-y-3">
             <div data-ajax-alert class="hidden"></div>

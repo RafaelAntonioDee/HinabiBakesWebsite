@@ -248,10 +248,6 @@ class CheckoutController extends Controller {
         ]);
     }
 
-    private function calculateDeliveryFee(float $subtotal): float {
-        return 40.00;
-    }
-
     /**
      * Ensure every item in the cart is active and total requested quantity per product does not exceed stock.
      */

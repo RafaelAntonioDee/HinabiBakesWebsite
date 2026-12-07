@@ -277,7 +277,7 @@
 
 <!-- In-Page Decline Pre-Order / Payment Modal -->
 <div id="declinePreOrderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
-    <div class="bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-md w-full p-6 space-y-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
             <h3 class="text-base font-bold text-stone-900"><span id="declineModalTitle">Decline Pre-Order</span> <span id="declineModalOrderLabel" class="font-mono text-rose-700"></span></h3>
             <button type="button" onclick="closeDeclinePreOrderModal()" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>

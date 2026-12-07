@@ -67,7 +67,6 @@ $router->post('/api/discount/validate', [CheckoutController::class, 'validateDis
 
 // 7. Order Routes
 $router->get('/orders', [OrderController::class, 'index']);
-$router->get('/orders/show', [OrderController::class, 'show']);
 $router->post('/orders/cancel', [OrderController::class, 'cancel']);
 $router->post('/orders/pay-gcash', [OrderController::class, 'payGcash']);
 

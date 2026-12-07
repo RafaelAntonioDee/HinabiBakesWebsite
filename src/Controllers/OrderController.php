@@ -30,52 +30,6 @@ class OrderController extends Controller {
     }
 
     /**
-     * Show a single order's details
-     */
-    public function show(): void {
-        if (!Session::check()) {
-            flash('error', 'Please log in to view order details.');
-            $this->redirect('/login');
-            return;
-        }
-
-        $orderId = $_GET['id'] ?? null;
-        if (!$orderId) {
-            flash('error', 'Order not found.');
-            $this->redirect('/orders');
-            return;
-        }
-
-        $userId = Session::id();
-        $orderModel = new Order();
-        $order = $orderModel->findByIdAndUser($orderId, $userId);
-
-        if (!$order) {
-            flash('error', 'Order not found or access denied.');
-            $this->redirect('/orders');
-            return;
-        }
-
-        // Fetch order items
-        $orderItemModel = new OrderItem();
-        $items = $orderItemModel->findByOrder($orderId);
-
-        // Fetch delivery address
-        $address = null;
-        if (!empty($order['address_id'])) {
-            $addressModel = new Address();
-            $address = $addressModel->findById($order['address_id']);
-        }
-
-        $this->view('pages/order-detail', [
-            'pageTitle' => 'Order #' . $orderId . ' - Into Hinabi Bakes',
-            'order'     => $order,
-            'items'     => $items,
-            'address'   => $address,
-        ]);
-    }
-
-    /**
      * Cancel a pending order (POST)
      */
     public function cancel(): void {

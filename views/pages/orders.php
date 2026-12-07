@@ -17,53 +17,6 @@
 
     $orders = $orders ?? [];
 
-    // Placeholder display disabled: always render live orders from Supabase
-    $usePlaceholders = false;
-    $isPlaceholder = false;
-
-    if (empty($orders) && $usePlaceholders) {
-        $isPlaceholder = true;
-        $orders = [
-            [
-                'id' => 1, 'order_number' => 'HB-20261129-A1B2C3', 'status' => 1, 'status_name' => 'Pending',
-                'created_at' => '2026-11-29 10:15:00', 'total_amount' => 98.00,
-                'items' => [
-                    ['product_id' => 1, 'product_name' => 'Classic Chocolate Chunk', 'price' => 15.00, 'quantity' => 2, 'customer_note' => '', 'image_url' => 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=200&q=80'],
-                    ['product_id' => 2, 'product_name' => 'Nutella Lava Cookie', 'price' => 18.00, 'quantity' => 1, 'customer_note' => 'Please pack separately', 'image_url' => 'https://images.unsplash.com/photo-1618923850107-d1a234d7a73a?auto=format&fit=crop&w=200&q=80'],
-                ],
-            ],
-            [
-                'id' => 2, 'order_number' => 'HB-20261128-J1K2L3', 'status' => 2, 'status_name' => 'Baking',
-                'created_at' => '2026-11-28 08:30:00', 'total_amount' => 135.00,
-                'items' => [
-                    ['product_id' => 3, 'product_name' => 'Double Chocolate Fudge', 'price' => 17.00, 'quantity' => 5, 'customer_note' => '', 'image_url' => 'https://images.unsplash.com/photo-1582623201359-74e936ed48c4?auto=format&fit=crop&w=200&q=80'],
-                ],
-            ],
-            [
-                'id' => 3, 'order_number' => 'HB-20261127-D4E5F6', 'status' => 3, 'status_name' => 'Ready for Delivery',
-                'created_at' => '2026-11-27 15:40:00', 'total_amount' => 84.00,
-                'items' => [
-                    ['product_id' => 3, 'product_name' => 'Double Chocolate Fudge', 'price' => 17.00, 'quantity' => 2, 'customer_note' => '', 'image_url' => 'https://images.unsplash.com/photo-1582623201359-74e936ed48c4?auto=format&fit=crop&w=200&q=80'],
-                ],
-            ],
-            [
-                'id' => 4, 'order_number' => 'HB-20261120-G7H8I9', 'status' => 4, 'status_name' => 'Completed',
-                'created_at' => '2026-11-20 09:05:00', 'total_amount' => 76.50,
-                'items' => [
-                    ['product_id' => 12, 'product_name' => 'Signature Basque Burnt Cheesecake', 'price' => 26.50, 'quantity' => 1, 'customer_note' => '', 'image_url' => 'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=200&q=80'],
-                ],
-            ],
-            [
-                'id' => 5, 'order_number' => 'HB-20261115-M4N5O6', 'status' => 4, 'status_name' => 'Completed',
-                'created_at' => '2026-11-15 13:20:00', 'total_amount' => 61.00,
-                'items' => [
-                    ['product_id' => 1, 'product_name' => 'Classic Chocolate Chunk', 'price' => 15.00, 'quantity' => 1, 'customer_note' => '', 'image_url' => 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=200&q=80'],
-                    ['product_id' => 2, 'product_name' => 'Nutella Lava Cookie', 'price' => 18.00, 'quantity' => 2, 'customer_note' => '', 'image_url' => 'https://images.unsplash.com/photo-1618923850107-d1a234d7a73a?auto=format&fit=crop&w=200&q=80'],
-                ],
-            ],
-        ];
-    }
-
     // Tab counts and id groups passed to Alpine
     $tabCounts = [];
     foreach ($tabs as $key => $tab) {
@@ -110,16 +63,6 @@
             </a>
         </div>
     <?php else: ?>
-
-        <?php if ($isPlaceholder): ?>
-            <!-- Placeholder notice (visible only while sample data is used) -->
-            <div class="mb-5 flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold rounded-lg px-3 py-2">
-                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/>
-                </svg>
-                Sample display: these orders are placeholders until real orders are available.
-            </div>
-        <?php endif; ?>
 
         <!-- Status tabs (filtered by numerical status id) -->
         <div class="flex gap-3 overflow-x-auto whitespace-nowrap scrollbar-none pb-1 mb-6">
@@ -300,7 +243,7 @@
                     <!-- Order footer: date, total, action -->
                     <div class="px-5 py-4 border-t border-amber-50 bg-amber-50/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <p class="text-xs text-gray-500"><?= e($placedAt) ?></p>
-                        <div class="flex items-center justify-between sm:justify-end gap-4">
+                        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3">
                             <p class="text-sm text-gray-700">
                                 Total <?= $itemCount ?> item<?= $itemCount === 1 ? '' : 's' ?>:
                                 <span class="text-amber-800 font-extrabold text-lg">₱<?= number_format((float)($order['total_amount'] ?? 0), 2) ?></span>
@@ -394,14 +337,14 @@
 
     <!-- GCash Payment Modal (Regular & Accepted Pre-Orders) -->
     <div x-show="gcashModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
-        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-6 space-y-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-amber-100 pb-3">
                 <h3 class="text-lg font-bold text-amber-950">Pay via GCash</h3>
                 <button type="button" @click="gcashModalOpen = false" class="text-gray-400 hover:text-gray-600 text-xl leading-none cursor-pointer">&times;</button>
             </div>
             <div class="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 text-xs text-sky-950 space-y-2 text-center">
                 <?php $ordersQrUrl = gcashQrUrl(); ?>
-                <div class="w-64 h-64 mx-auto bg-white p-3 rounded-xl border border-sky-200 shadow-sm flex items-center justify-center overflow-hidden">
+                <div class="w-48 h-48 sm:w-64 sm:h-64 mx-auto bg-white p-3 rounded-xl border border-sky-200 shadow-sm flex items-center justify-center overflow-hidden">
                     <?php if ($ordersQrUrl): ?>
                         <img src="<?= e($ordersQrUrl) ?>" alt="Hinabi Bakeshop GCash QR Code" class="w-full h-full object-contain">
                     <?php else: ?>
