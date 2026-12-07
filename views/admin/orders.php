@@ -94,8 +94,22 @@
                                     <div class="mt-1 text-[10px] text-amber-800 bg-amber-50 p-1 rounded border border-amber-100">Note: <?= e($order['customer_note']) ?></div>
                                 <?php endif; ?>
                             </td>
-                            <td class="px-5 py-3 font-mono font-black text-stone-900 text-sm">
-                                ₱<?= number_format((float)($order['total_amount'] ?? 0), 2) ?>
+                            <td class="px-5 py-3">
+                                <div class="font-mono font-black text-stone-900 text-sm">
+                                    ₱<?= number_format((float)($order['total_amount'] ?? 0), 2) ?>
+                                </div>
+                                <?php
+                                    $pTypeId = (int)($order['payment_type_id'] ?? 0);
+                                    $pStatusId = (int)($order['payment_status_id'] ?? 3);
+                                ?>
+                                <div class="text-[11px] font-semibold <?= $pStatusId === 2 ? 'text-emerald-700' : ($pTypeId === 2 && $pStatusId === 3 ? 'text-sky-700' : 'text-stone-500') ?>">
+                                    <?= e($order['payment_type_name'] ?? 'N/A') ?> · <?= e($order['payment_status_name'] ?? 'Pending') ?>
+                                </div>
+                                <?php if ($pTypeId === 2): ?>
+                                    <div class="text-[10px] font-mono text-sky-900 mt-0.5">
+                                        Tx: <?= !empty($order['transaction_number']) ? e($order['transaction_number']) : '<span class="italic text-amber-700">Not submitted yet</span>' ?>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td class="px-5 py-3">
                                 <?php $badge = match($st) {
@@ -115,6 +129,21 @@
                                     $isDeclined = !empty($order['is_preorder']) && ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
                                     $isPendingReview = !empty($order['is_preorder']) && $pa === null && $st === 1;
                                 ?>
+                                <?php if ((int)($order['payment_type_id'] ?? 0) === 2 && (int)($order['payment_status_id'] ?? 3) === 3 && $st !== 5): ?>
+                                    <form action="<?= url('/admin/orders/verify-payment') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="inline-block">
+                                        <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
+                                        <button type="submit" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold transition cursor-pointer">
+                                            Verify Payment
+                                        </button>
+                                    </form>
+                                    <?php if (!empty($order['transaction_number'])): ?>
+                                        <button type="button"
+                                                onclick="openAdminDeclinePaymentModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?: ('#' . $order['id']))) ?>')"
+                                                class="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-bold transition cursor-pointer">
+                                            Decline Pay
+                                        </button>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <?php if ($isDeclined): ?>
                                     <span class="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-rose-100 text-rose-700 border border-rose-200"
                                           title="<?= e($order['decline_reason'] ?? '') ?>">
@@ -155,28 +184,33 @@
     </div>
 </div>
 
-<!-- In-Page Admin Decline Pre-Order Modal -->
+<!-- In-Page Admin Decline Pre-Order / Payment Modal -->
 <div id="adminDeclineModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
     <div class="bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-md w-full p-6 space-y-4">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-            <h3 class="text-base font-bold text-stone-900">Decline Pre-Order <span id="adminDeclineOrderLabel" class="font-mono text-rose-700"></span></h3>
+            <h3 class="text-base font-bold text-stone-900"><span id="adminDeclineTitle">Decline Pre-Order</span> <span id="adminDeclineOrderLabel" class="font-mono text-rose-700"></span></h3>
             <button type="button" onclick="closeAdminDeclineModal()" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>
         </div>
-        <form action="<?= url('/admin/orders/decline-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="space-y-3">
+        <form id="adminDeclineForm" action="<?= url('/admin/orders/decline-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="space-y-3">
             <div data-ajax-alert class="hidden"></div>
             <input type="hidden" name="order_id" id="adminDeclineOrderId" value="0">
             <div>
                 <label class="block text-xs font-semibold text-stone-600 uppercase mb-1.5">Quick Reasons</label>
-                <div class="flex flex-wrap gap-1.5">
+                <div id="adminDeclinePreorderReasons" class="flex flex-wrap gap-1.5">
                     <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Date/time fully booked</button>
                     <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Schedule unavailable</button>
                     <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Insufficient ingredients</button>
+                </div>
+                <div id="adminDeclinePaymentReasons" class="hidden flex flex-wrap gap-1.5">
+                    <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Reference number not found</button>
+                    <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Amount sent does not match total</button>
+                    <button type="button" onclick="document.getElementById('adminDeclineReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Invalid GCash reference number</button>
                 </div>
             </div>
             <div>
                 <label for="adminDeclineReason" class="block text-xs font-semibold text-stone-600 uppercase mb-1">Reason for Customer (Optional)</label>
                 <textarea id="adminDeclineReason" name="decline_reason" rows="3" maxlength="300"
-                          placeholder="Let the customer know why this pre-order was declined..."
+                          placeholder="Let the customer know why this was declined..."
                           class="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-600 resize-none"></textarea>
             </div>
             <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
@@ -193,6 +227,20 @@
 
 <script>
 function openAdminDeclineModal(orderId, label) {
+    document.getElementById('adminDeclineTitle').textContent = 'Decline Pre-Order';
+    document.getElementById('adminDeclineForm').action = '<?= url('/admin/orders/decline-preorder') ?>';
+    document.getElementById('adminDeclinePreorderReasons').classList.remove('hidden');
+    document.getElementById('adminDeclinePaymentReasons').classList.add('hidden');
+    document.getElementById('adminDeclineOrderId').value = orderId;
+    document.getElementById('adminDeclineOrderLabel').textContent = label || ('#' + orderId);
+    document.getElementById('adminDeclineReason').value = '';
+    document.getElementById('adminDeclineModal').classList.remove('hidden');
+}
+function openAdminDeclinePaymentModal(orderId, label) {
+    document.getElementById('adminDeclineTitle').textContent = 'Decline GCash Payment';
+    document.getElementById('adminDeclineForm').action = '<?= url('/admin/orders/decline-payment') ?>';
+    document.getElementById('adminDeclinePreorderReasons').classList.add('hidden');
+    document.getElementById('adminDeclinePaymentReasons').classList.remove('hidden');
     document.getElementById('adminDeclineOrderId').value = orderId;
     document.getElementById('adminDeclineOrderLabel').textContent = label || ('#' + orderId);
     document.getElementById('adminDeclineReason').value = '';

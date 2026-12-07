@@ -71,7 +71,8 @@ class PreOrderController extends Controller {
 
         $paymentTypeId = 2; // GCash only (payment_status = 3 Pending)
 
-        if ($addressId <= 0 || !(new Address())->findByIdForUser($addressId, $userId)) {
+        $address = (new Address())->findByIdForUser($addressId, $userId);
+        if ($addressId <= 0 || !$address) {
             $err = 'Please pin and select a valid delivery address.';
             if ($this->isAjax()) {
                 $this->json(['success' => false, 'message' => $err], 422);
@@ -104,8 +105,10 @@ class PreOrderController extends Controller {
         }
 
         $formattedDeadline = date('Y-m-d H:i:sP', $deadlineTs);
+        $deliveryFee = Order::calculateDeliveryFeeFromAddress($address);
+        $discountCode = trim((string)($_POST['discount_code'] ?? ''));
         $orderModel = new Order();
-        $result = $orderModel->createPreOrder($userId, $addressId, $itemsRaw, $formattedDeadline, $paymentTypeId, 0.00, $customerNote);
+        $result = $orderModel->createPreOrder($userId, $addressId, $itemsRaw, $formattedDeadline, $paymentTypeId, $deliveryFee, $customerNote, $discountCode);
 
         if (!$result['success']) {
             $err = $result['error'] ?? 'Could not place pre-order.';

@@ -27,7 +27,18 @@ class BakerController extends Controller {
     public function index(): void {
         $stats = $this->orderModel->getOrderStats();
         $bakingQueue = $this->orderModel->getKitchenBakingSummary();
-        $activeOrders = $this->orderModel->getAllOrders(null, 10);
+        $activeOrders = array_values(array_filter(
+            $this->orderModel->getAllOrders(null, 20),
+            function ($o) {
+                $pa = $o['preorder_accepted'] ?? null;
+                $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && (int)($o['status'] ?? 0) === 1;
+                if (!$isPreorderAwaitingReview && (int)($o['payment_type_id'] ?? 0) === 2 && (int)($o['payment_status_id'] ?? 3) === 3 && trim((string)($o['transaction_number'] ?? '')) === '') {
+                    return false;
+                }
+                return true;
+            }
+        ));
+        $activeOrders = array_slice($activeOrders, 0, 10);
         $products = $this->productModel->allForManagement();
 
         // Calculate out-of-stock items
@@ -49,7 +60,18 @@ class BakerController extends Controller {
     public function liveData(): void {
         $stats = $this->orderModel->getOrderStats();
         $bakingQueue = $this->orderModel->getKitchenBakingSummary();
-        $activeOrders = $this->orderModel->getAllOrders(null, 10);
+        $activeOrders = array_values(array_filter(
+            $this->orderModel->getAllOrders(null, 20),
+            function ($o) {
+                $pa = $o['preorder_accepted'] ?? null;
+                $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && (int)($o['status'] ?? 0) === 1;
+                if (!$isPreorderAwaitingReview && (int)($o['payment_type_id'] ?? 0) === 2 && (int)($o['payment_status_id'] ?? 3) === 3 && trim((string)($o['transaction_number'] ?? '')) === '') {
+                    return false;
+                }
+                return true;
+            }
+        ));
+        $activeOrders = array_slice($activeOrders, 0, 10);
         $products = $this->productModel->allForManagement();
         $outOfStockCount = count(array_filter($products, fn($p) => ((int)($p['stock'] ?? 0) <= 0) || empty($p['is_active'])));
 
@@ -78,7 +100,19 @@ class BakerController extends Controller {
                 if ((int)($o['status'] ?? 0) === 4) return false;
                 $pa = $o['preorder_accepted'] ?? null;
                 $isDeclined = !empty($o['is_preorder']) && ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
-                return !$isDeclined;
+                if ($isDeclined) return false;
+
+                // Keep pre-orders awaiting initial review; hide other pending GCash orders without a transaction number
+                $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && (int)($o['status'] ?? 0) === 1;
+                if (!$isPreorderAwaitingReview) {
+                    $isGcash = ((int)($o['payment_type_id'] ?? 0) === 2);
+                    $isPaymentPending = ((int)($o['payment_status_id'] ?? 3) === 3);
+                    $hasTx = trim((string)($o['transaction_number'] ?? '')) !== '';
+                    if ($isGcash && $isPaymentPending && !$hasTx) {
+                        return false;
+                    }
+                }
+                return true;
             }
         ));
         $preorderCount = count(array_filter($activeAll, fn($o) => !empty($o['is_preorder'])));
@@ -121,6 +155,9 @@ class BakerController extends Controller {
 
         $success = $this->orderModel->updateStatus($orderId, $statusId);
         if ($success) {
+            if ($statusId >= 2) {
+                $this->orderModel->verifyPayment($orderId);
+            }
             $statusLabels = [
                 1 => 'Pending',
                 2 => 'Baking / In Oven',
@@ -214,6 +251,77 @@ class BakerController extends Controller {
             flash('success', $msg);
         } else {
             $err = 'Could not accept pre-order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/baker/orders');
+    }
+
+    /**
+     * Verify GCash payment for an order (sets payment_status = 2 Paid)
+     */
+    public function verifyPayment(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        if ($orderId <= 0) {
+            $err = 'Invalid order selected.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/baker/orders');
+            return;
+        }
+
+        $verified = $this->orderModel->verifyPayment($orderId);
+        if ($verified) {
+            $msg = "GCash payment verified for Order #{$orderId}!";
+            $this->auditLog->log('Verified GCash Payment', 'order', $orderId, "Verified GCash payment for Order #{$orderId}");
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/baker/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not verify payment.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/baker/orders');
+    }
+
+    /**
+     * Decline a GCash payment with a reason so the customer can re-submit
+     */
+    public function declinePayment(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        $reason = trim((string)($_POST['decline_reason'] ?? ''));
+        if ($orderId <= 0) {
+            $err = 'Invalid order selected.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/baker/orders');
+            return;
+        }
+
+        $declined = $this->orderModel->declinePayment($orderId, $reason);
+        if ($declined) {
+            $msg = "GCash payment declined for Order #{$orderId}. Customer can submit a new reference.";
+            $this->auditLog->log('Declined GCash Payment', 'order', $orderId, "Declined GCash payment for Order #{$orderId}" . ($reason !== '' ? " — Reason: {$reason}" : ''));
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/baker/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not decline payment.';
             if ($this->isAjax()) {
                 $this->json(['success' => false, 'error' => $err], 500);
             }

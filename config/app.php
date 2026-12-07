@@ -174,3 +174,49 @@ function flash($key, $message = null) {
 function old($key, $default = '') {
     return $_SESSION['old_input'][$key] ?? $default;
 }
+
+/**
+ * Return the uploaded GCash QR image URL (with cache-busting timestamp), or null if using placeholder.
+ */
+function gcashQrUrl(): ?string {
+    $pointerFile = dirname(__DIR__) . '/storage/gcash_qr_url.txt';
+    if (is_file($pointerFile)) {
+        $url = trim((string)@file_get_contents($pointerFile));
+        if ($url !== '') {
+            return $url;
+        }
+    }
+
+    $imgDir = dirname(__DIR__) . '/public/assets/images';
+    foreach (['png', 'jpg', 'jpeg', 'webp'] as $ext) {
+        $file = $imgDir . '/gcash-qr.' . $ext;
+        if (is_file($file)) {
+            return asset('assets/images/gcash-qr.' . $ext) . '?v=' . filemtime($file);
+        }
+    }
+    return null;
+}
+
+/**
+ * Return the pinned store location ['latitude' => float, 'longitude' => float, 'address' => string].
+ */
+function storeLocation(): array {
+    $default = [
+        'latitude'  => 14.3367,
+        'longitude' => 121.0806,
+        'address'   => 'Biñan City, Laguna (Default)',
+    ];
+    $file = dirname(__DIR__) . '/storage/store_location.json';
+    if (!is_file($file)) {
+        return $default;
+    }
+    $decoded = json_decode((string)@file_get_contents($file), true);
+    if (!is_array($decoded) || !isset($decoded['latitude'], $decoded['longitude']) || !is_numeric($decoded['latitude']) || !is_numeric($decoded['longitude'])) {
+        return $default;
+    }
+    return [
+        'latitude'  => (float)$decoded['latitude'],
+        'longitude' => (float)$decoded['longitude'],
+        'address'   => trim((string)($decoded['address'] ?? '')) ?: 'Custom Store Pin',
+    ];
+}

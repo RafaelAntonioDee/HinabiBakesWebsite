@@ -259,6 +259,10 @@
                         <div class="px-5 py-2.5 bg-rose-50 border-b border-rose-100 text-xs text-rose-800">
                             <strong>Decline Reason:</strong> <?= e($order['decline_reason']) ?>
                         </div>
+                    <?php elseif (!$isDeclinedHeader && (int)($order['payment_type_id'] ?? 0) === 2 && (int)($order['payment_status_id'] ?? 3) === 3 && !empty($order['decline_reason']) && empty($order['transaction_number'])): ?>
+                        <div class="px-5 py-2.5 bg-rose-50 border-b border-rose-100 text-xs text-rose-800">
+                            <strong>Payment Declined:</strong> <?= e($order['decline_reason']) ?> — Please click <strong>Pay via GCash</strong> below to submit a new reference number.
+                        </div>
                     <?php endif; ?>
 
                     <!-- Order items -->
@@ -323,12 +327,38 @@
                                         Awaiting Baker/Admin Acceptance
                                     </span>
                                 <?php elseif (!$isPaid): ?>
+                                    <?php if (!empty($order['transaction_number'])): ?>
+                                        <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800">
+                                            Ref: <?= e($order['transaction_number']) ?> · Awaiting Verification
+                                        </span>
+                                    <?php endif; ?>
                                     <button type="button"
                                             @click="openGcashModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?? ('#' . $order['id']))) ?>', '<?= number_format((float)($order['total_amount'] ?? 0), 2) ?>')"
                                             class="px-4 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow transition cursor-pointer">
-                                        Pay via GCash
+                                        <?= !empty($order['transaction_number']) ? 'Update GCash Ref' : 'Pay via GCash' ?>
                                     </button>
                                 <?php else: ?>
+                                    <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+                                        Paid<?= !empty($order['transaction_number']) ? ' · Ref: ' . e($order['transaction_number']) : '' ?>
+                                    </span>
+                                <?php endif; ?>
+                            <?php elseif ((int)($order['payment_type_id'] ?? 0) === 2 && $statusId !== 5): ?>
+                                <?php if ((int)($order['payment_status_id'] ?? 3) === 3): ?>
+                                    <?php if (!empty($order['transaction_number'])): ?>
+                                        <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800">
+                                            Ref: <?= e($order['transaction_number']) ?> · Pending Verification
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                                            Payment Pending
+                                        </span>
+                                    <?php endif; ?>
+                                    <button type="button"
+                                            @click="openGcashModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?? ('#' . $order['id']))) ?>', '<?= number_format((float)($order['total_amount'] ?? 0), 2) ?>')"
+                                            class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow transition cursor-pointer">
+                                        <?= !empty($order['transaction_number']) ? 'Update GCash Ref' : 'Pay via GCash' ?>
+                                    </button>
+                                <?php elseif ((int)($order['payment_status_id'] ?? 3) === 2): ?>
                                     <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
                                         Paid<?= !empty($order['transaction_number']) ? ' · Ref: ' . e($order['transaction_number']) : '' ?>
                                     </span>
@@ -361,17 +391,41 @@
         </div>
     <?php endif; ?>
 
-    <!-- GCash Payment Modal for Accepted Pre-Orders -->
+    <!-- GCash Payment Modal (Regular & Accepted Pre-Orders) -->
     <div x-show="gcashModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
-        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-md w-full p-6 space-y-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-amber-100 pb-3">
-                <h3 class="text-lg font-bold text-amber-950">Pay Pre-Order via GCash</h3>
+                <h3 class="text-lg font-bold text-amber-950">Pay via GCash</h3>
                 <button type="button" @click="gcashModalOpen = false" class="text-gray-400 hover:text-gray-600 text-xl leading-none cursor-pointer">&times;</button>
             </div>
-            <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 space-y-1">
-                <p><strong>Order:</strong> <span x-text="gcashOrderNumber"></span></p>
-                <p><strong>Amount Due:</strong> <span class="font-bold text-sm" x-text="'₱' + gcashAmount"></span></p>
-                <p class="text-[11px] text-purple-700 pt-1">Your pre-order has been accepted! Send your GCash payment and enter the reference number below.</p>
+            <div class="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 text-xs text-sky-950 space-y-2 text-center">
+                <?php $ordersQrUrl = gcashQrUrl(); ?>
+                <div class="w-64 h-64 mx-auto bg-white p-3 rounded-xl border border-sky-200 shadow-sm flex items-center justify-center overflow-hidden">
+                    <?php if ($ordersQrUrl): ?>
+                        <img src="<?= e($ordersQrUrl) ?>" alt="Hinabi Bakeshop GCash QR Code" class="w-full h-full object-contain">
+                    <?php else: ?>
+                        <svg class="w-full h-full text-sky-900" viewBox="0 0 100 100" fill="currentColor" aria-label="Placeholder GCash QR Code">
+                            <rect x="6" y="6" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <rect x="13" y="13" width="12" height="12" rx="1"/>
+                            <rect x="68" y="6" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <rect x="75" y="13" width="12" height="12" rx="1"/>
+                            <rect x="6" y="68" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <rect x="13" y="75" width="12" height="12" rx="1"/>
+                            <rect x="40" y="10" width="6" height="6"/><rect x="52" y="10" width="8" height="6"/><rect x="42" y="22" width="10" height="6"/>
+                            <rect x="10" y="42" width="6" height="8"/><rect x="22" y="44" width="10" height="6"/><rect x="38" y="40" width="12" height="12" rx="2"/>
+                            <rect x="56" y="42" width="8" height="6"/><rect x="72" y="40" width="10" height="8"/><rect x="86" y="44" width="8" height="10"/>
+                            <rect x="40" y="58" width="8" height="8"/><rect x="54" y="56" width="10" height="6"/><rect x="70" y="56" width="8" height="10"/>
+                            <rect x="42" y="72" width="10" height="6"/><rect x="60" y="70" width="8" height="12"/><rect x="76" y="72" width="14" height="8"/>
+                            <rect x="44" y="84" width="12" height="8"/><rect x="64" y="86" width="10" height="6"/><rect x="82" y="84" width="10" height="8"/>
+                        </svg>
+                    <?php endif; ?>
+                </div>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-800">Hinabi Bakeshop · <?= $ordersQrUrl ? 'GCash QR' : 'Placeholder GCash QR' ?></p>
+                <div class="flex justify-between pt-1 text-left border-t border-sky-200/70">
+                    <span><strong>Order:</strong> <span x-text="gcashOrderNumber"></span></span>
+                    <span><strong>Amount Due:</strong> <span class="font-bold text-amber-900" x-text="'₱' + gcashAmount"></span></span>
+                </div>
+                <p class="text-[11px] text-sky-800 text-left">Scan the QR code, send your GCash payment, and enter your reference number below for Baker/Admin verification.</p>
             </div>
             <form action="<?= url('/orders/pay-gcash') ?>" method="POST" data-ajax="true" class="space-y-4">
                 <div data-ajax-alert class="hidden"></div>

@@ -63,6 +63,7 @@ $router->get('/checkout', [CheckoutController::class, 'index']);
 $router->post('/checkout', [CheckoutController::class, 'placeOrder']);
 $router->get('/preorder', [PreOrderController::class, 'index']);
 $router->post('/preorder', [PreOrderController::class, 'placePreOrder']);
+$router->post('/api/discount/validate', [CheckoutController::class, 'validateDiscount']);
 
 // 7. Order Routes
 $router->get('/orders', [OrderController::class, 'index']);
@@ -77,6 +78,8 @@ $router->get('/baker/orders', [BakerController::class, 'orders']);
 $router->post('/baker/orders/status', [BakerController::class, 'updateOrderStatus']);
 $router->post('/baker/orders/accept-preorder', [BakerController::class, 'acceptPreOrder']);
 $router->post('/baker/orders/decline-preorder', [BakerController::class, 'declinePreOrder']);
+$router->post('/baker/orders/verify-payment', [BakerController::class, 'verifyPayment']);
+$router->post('/baker/orders/decline-payment', [BakerController::class, 'declinePayment']);
 $router->get('/baker/inventory', [BakerController::class, 'inventory']);
 $router->post('/baker/inventory/toggle', [BakerController::class, 'toggleStock']);
 $router->post('/baker/inventory/add-stock', [BakerController::class, 'addStock']);
@@ -91,11 +94,17 @@ $router->get('/admin/orders', [AdminController::class, 'orders']);
 $router->post('/admin/orders/status', [AdminController::class, 'updateOrderStatus']);
 $router->post('/admin/orders/accept-preorder', [AdminController::class, 'acceptPreOrder']);
 $router->post('/admin/orders/decline-preorder', [AdminController::class, 'declinePreOrder']);
+$router->post('/admin/orders/verify-payment', [AdminController::class, 'verifyPayment']);
+$router->post('/admin/orders/decline-payment', [AdminController::class, 'declinePayment']);
 $router->get('/admin/products', [AdminController::class, 'products']);
 $router->post('/admin/products/save', [AdminController::class, 'saveProduct']);
 $router->post('/admin/products/delete', [AdminController::class, 'deleteProduct']);
 $router->get('/admin/inquiries', [AdminController::class, 'inquiries']);
 $router->get('/admin/audit-logs', [AdminController::class, 'auditLogs']);
+$router->get('/admin/discounts', [AdminController::class, 'discounts']);
+$router->post('/admin/discounts/save', [AdminController::class, 'saveDiscount']);
+$router->post('/admin/qr/upload', [AdminController::class, 'uploadGcashQr']);
+$router->post('/admin/store-location/save', [AdminController::class, 'saveStoreLocation']);
 
 // 10. Dispatch Request
 $router->dispatch();

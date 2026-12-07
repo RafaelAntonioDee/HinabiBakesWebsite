@@ -208,18 +208,45 @@
                         <p class="text-gray-700 whitespace-pre-line" x-text="orderNote"></p>
                     </div>
 
-                    <div class="space-y-3 text-sm border-t border-amber-100 pt-4">
+                    <!-- Promo / Discount Code -->
+                    <div class="mb-4 pt-3 border-t border-amber-100">
+                        <label for="promo-code-input" class="block text-xs font-bold uppercase tracking-wider text-amber-900 mb-1.5">Promo / Discount Code</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="promo-code-input" x-model="promoInput" :disabled="appliedDiscount !== null || promoLoading"
+                                   @keydown.enter.prevent="applyPromo()"
+                                   placeholder="Enter promo code"
+                                   class="flex-1 min-w-0 px-3 py-2 text-xs uppercase placeholder:normal-case tracking-wider font-semibold placeholder:font-normal placeholder:tracking-normal rounded-lg border border-amber-200 bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-60">
+                            <button type="button" x-show="appliedDiscount === null" @click="applyPromo()" :disabled="promoLoading || !promoInput.trim()"
+                                    class="px-3.5 py-2 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50">
+                                <span x-show="!promoLoading">Apply</span>
+                                <span x-show="promoLoading">...</span>
+                            </button>
+                            <button type="button" x-show="appliedDiscount !== null" @click="removePromo()"
+                                    class="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
+                                Remove
+                            </button>
+                        </div>
+                        <p x-show="promoMessage" x-text="promoMessage"
+                           :class="promoSuccess ? 'text-emerald-700' : 'text-rose-600'"
+                           class="text-[11px] font-medium mt-1.5"></p>
+                    </div>
+
+                    <div class="space-y-2.5 text-sm border-t border-amber-100 pt-4">
                         <div class="flex justify-between text-gray-600">
                             <span>Subtotal (<span x-text="totalItems()"></span> items)</span>
                             <span class="font-semibold text-gray-800" x-text="'₱' + subtotal().toFixed(2)"></span>
                         </div>
                         <div class="flex justify-between text-gray-600">
-                            <span>Delivery Fee</span>
-                            <span class="font-semibold text-gray-800">Free</span>
+                            <span>Delivery Fee <span class="text-[11px] text-gray-400" x-text="deliveryFeeLabel()"></span></span>
+                            <span class="font-semibold text-gray-800" x-text="'₱' + deliveryFee().toFixed(2)"></span>
+                        </div>
+                        <div x-show="discountAmount() > 0" x-cloak class="flex justify-between text-emerald-700">
+                            <span>Discount (<span x-text="appliedDiscount ? appliedDiscount.code + ' · ' + appliedDiscount.discount_percent + '%' : ''"></span>)</span>
+                            <span class="font-semibold" x-text="'-₱' + discountAmount().toFixed(2)"></span>
                         </div>
                         <div class="border-t border-amber-100 pt-3 flex justify-between text-base">
                             <span class="font-bold text-amber-950">Total</span>
-                            <span class="font-bold text-amber-800 text-lg" x-text="'₱' + subtotal().toFixed(2)"></span>
+                            <span class="font-bold text-amber-800 text-lg" x-text="'₱' + grandTotal().toFixed(2)"></span>
                         </div>
                     </div>
 
@@ -305,6 +332,76 @@
             </div>
         </div>
     </div>
+    <!-- GCash QR Payment Modal -->
+    <div x-show="gcashModalOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+         role="dialog" aria-modal="true" style="display: none;">
+        <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-6" @click.away="gcashModalOpen = false">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75zM6.75 16.5h.75v.75h-.75v-.75zM16.5 6.75h.75v.75h-.75v-.75zM13.5 13.5h.75v.75h-.75v-.75zM13.5 19.5h.75v.75h-.75v-.75zM19.5 13.5h.75v.75h-.75v-.75zM19.5 19.5h.75v.75h-.75v-.75zM16.5 16.5h.75v.75h-.75v-.75z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-amber-950">Pay via GCash</h3>
+                        <p class="text-xs text-gray-500">Scan QR &amp; enter your reference number</p>
+                    </div>
+                </div>
+                <button type="button" @click="gcashModalOpen = false" class="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-4 mb-4 text-center">
+                <?php $checkoutQrUrl = gcashQrUrl(); ?>
+                <div class="w-64 h-64 mx-auto bg-white p-3 rounded-xl border border-sky-200 shadow-sm flex items-center justify-center mb-3 overflow-hidden">
+                    <?php if ($checkoutQrUrl): ?>
+                        <img src="<?= e($checkoutQrUrl) ?>" alt="Hinabi Bakeshop GCash QR Code" class="w-full h-full object-contain">
+                    <?php else: ?>
+                        <svg class="w-full h-full text-sky-900" viewBox="0 0 100 100" fill="currentColor" aria-label="Placeholder GCash QR Code">
+                            <rect x="6" y="6" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <rect x="13" y="13" width="12" height="12" rx="1"/>
+                            <rect x="68" y="6" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <rect x="75" y="13" width="12" height="12" rx="1"/>
+                            <rect x="6" y="68" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                            <rect x="13" y="75" width="12" height="12" rx="1"/>
+                            <rect x="40" y="10" width="6" height="6"/><rect x="52" y="10" width="8" height="6"/><rect x="42" y="22" width="10" height="6"/>
+                            <rect x="10" y="42" width="6" height="8"/><rect x="22" y="44" width="10" height="6"/><rect x="38" y="40" width="12" height="12" rx="2"/>
+                            <rect x="56" y="42" width="8" height="6"/><rect x="72" y="40" width="10" height="8"/><rect x="86" y="44" width="8" height="10"/>
+                            <rect x="40" y="58" width="8" height="8"/><rect x="54" y="56" width="10" height="6"/><rect x="70" y="56" width="8" height="10"/>
+                            <rect x="42" y="72" width="10" height="6"/><rect x="60" y="70" width="8" height="12"/><rect x="76" y="72" width="14" height="8"/>
+                            <rect x="44" y="84" width="12" height="8"/><rect x="64" y="86" width="10" height="6"/><rect x="82" y="84" width="10" height="8"/>
+                        </svg>
+                    <?php endif; ?>
+                </div>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-800">Hinabi Bakeshop · <?= $checkoutQrUrl ? 'GCash QR' : 'Placeholder GCash QR' ?></p>
+                <p class="text-xs text-gray-600 mt-1">Amount Due: <span class="font-extrabold text-amber-900 text-sm" x-text="'₱' + grandTotal().toFixed(2)"></span></p>
+            </div>
+
+            <div class="mb-4">
+                <label for="checkout-gcash-ref" class="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">GCash Reference / Transaction Number</label>
+                <input type="text" id="checkout-gcash-ref" x-model="gcashTransactionNumber"
+                       placeholder="e.g. 1234 567 890123"
+                       class="w-full px-3.5 py-2.5 text-sm font-mono rounded-lg border border-amber-200 focus:outline-none focus:ring-2 focus:ring-sky-400">
+                <p class="text-[11px] text-gray-500 mt-1">Our baker/admin will verify this reference number before confirming payment.</p>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" @click="confirmGcashCheckout()" :disabled="submitting || !gcashTransactionNumber.trim()"
+                        class="w-full py-2.5 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold transition cursor-pointer disabled:opacity-50">
+                    Confirm &amp; Place Order
+                </button>
+                <button type="button" @click="payLaterGcashCheckout()" :disabled="submitting"
+                        class="w-full py-2 px-4 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold transition cursor-pointer">
+                    Pay Later (Submit as Pending)
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Shared Pinning Address Modal Component -->
     <?php require_once dirname(__DIR__) . '/components/address_modal.php'; ?>
 </main>
@@ -325,6 +422,13 @@ function checkoutPage() {
         selectedAddressId: defaultAddr ? defaultAddr.id : null,
         orderNote: sessionStorage.getItem('hinabi_order_note') || '',
         paymentMethod: 'cod',
+        promoInput: '',
+        promoLoading: false,
+        promoMessage: '',
+        promoSuccess: false,
+        appliedDiscount: null,
+        gcashModalOpen: false,
+        gcashTransactionNumber: '',
         submitting: false,
         orderConfirmed: false,
         confirmMessage: '',
@@ -357,6 +461,93 @@ function checkoutPage() {
             return this.items.reduce((sum, item) => sum + (parseFloat(item.price) * item.qty), 0);
         },
 
+        selectedAddress() {
+            return (this.addresses || []).find(a => Number(a.id) === Number(this.selectedAddressId)) || null;
+        },
+
+        deliveryFee() {
+            const addr = this.selectedAddress();
+            if (!addr) return 40;
+            const storeLat = <?= json_encode((float)(storeLocation()['latitude'] ?? 14.3367)) ?>;
+            const storeLng = <?= json_encode((float)(storeLocation()['longitude'] ?? 121.0806)) ?>;
+            const lat = parseFloat(addr.latitude);
+            const lng = parseFloat(addr.longitude);
+            if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+                const R = 6371;
+                const dLat = (lat - storeLat) * Math.PI / 180;
+                const dLon = (lng - storeLng) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                    Math.cos(storeLat * Math.PI / 180) * Math.cos(lat * Math.PI / 180) *
+                    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                const distKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                if (distKm <= 5.0) return 40.00;
+                return 40.00 + (Math.ceil(distKm - 5.0) * 10.00);
+            }
+            const city = (addr.city || '').toLowerCase();
+            return (city.includes('binan') || city.includes('biñan')) ? 40.00 : 60.00;
+        },
+
+        deliveryFeeLabel() {
+            const fee = this.deliveryFee();
+            return fee <= 40 ? '(Biñan Base)' : '(Distance-based)';
+        },
+
+        discountAmount() {
+            if (!this.appliedDiscount) return 0;
+            const pct = parseFloat(this.appliedDiscount.discount_percent || 0);
+            if (isNaN(pct) || pct <= 0) return 0;
+            return Math.round((this.subtotal() * (pct / 100)) * 100) / 100;
+        },
+
+        grandTotal() {
+            return Math.max(0, Math.round((this.subtotal() + this.deliveryFee() - this.discountAmount()) * 100) / 100);
+        },
+
+        applyPromo() {
+            const code = (this.promoInput || '').trim().toUpperCase();
+            if (!code || this.promoLoading) return;
+            this.promoLoading = true;
+            this.promoMessage = '';
+            $.ajax({
+                url: '<?= url('/api/discount/validate') ?>',
+                type: 'POST',
+                data: { code },
+                dataType: 'json',
+                success: (res) => {
+                    this.promoLoading = false;
+                    if (res.success) {
+                        this.appliedDiscount = {
+                            discount_id: res.discount_id,
+                            code: res.code,
+                            discount_percent: res.discount_percent
+                        };
+                        this.promoSuccess = true;
+                        this.promoMessage = `Code ${res.code} applied (${res.discount_percent}% off subtotal).`;
+                    } else {
+                        this.promoSuccess = false;
+                        const err = res.message || res.error || 'Invalid or inactive promo code.';
+                        this.promoMessage = err;
+                        if (window.showNotification) window.showNotification(err, 'error');
+                    }
+                },
+                error: (xhr) => {
+                    this.promoLoading = false;
+                    this.promoSuccess = false;
+                    const res = xhr && xhr.responseJSON ? xhr.responseJSON : {};
+                    const err = res.message || res.error || 'Could not validate promo code.';
+                    this.promoMessage = err;
+                    if (window.showNotification) window.showNotification(err, 'error');
+                }
+            });
+        },
+
+        removePromo() {
+            this.appliedDiscount = null;
+            this.promoInput = '';
+            this.promoMessage = '';
+            this.promoSuccess = false;
+        },
+
         totalItems() {
             return this.items.reduce((sum, item) => sum + item.qty, 0);
         },
@@ -386,7 +577,6 @@ function checkoutPage() {
             const form = document.getElementById('checkout-form');
             const alertBox = form.querySelector('[data-ajax-alert]');
 
-           
             if (!this.selectedAddressId) {
                 this.showError(alertBox, 'Please pin and select a delivery address first.');
                 return;
@@ -396,6 +586,33 @@ function checkoutPage() {
                 return;
             }
 
+            if (this.paymentMethod === 'gcash') {
+                this.gcashModalOpen = true;
+                return;
+            }
+
+            this.executeOrderSubmit('');
+        },
+
+        confirmGcashCheckout() {
+            const ref = (this.gcashTransactionNumber || '').trim();
+            if (!ref) {
+                if (window.showNotification) window.showNotification('Please enter your GCash reference number.', 'error');
+                return;
+            }
+            this.gcashModalOpen = false;
+            this.executeOrderSubmit(ref);
+        },
+
+        payLaterGcashCheckout() {
+            this.gcashModalOpen = false;
+            this.executeOrderSubmit('');
+        },
+
+        executeOrderSubmit(transactionNumber) {
+            const form = document.getElementById('checkout-form');
+            const alertBox = form.querySelector('[data-ajax-alert]');
+
             if (alertBox) {
                 alertBox.className = 'hidden';
                 alertBox.textContent = '';
@@ -404,10 +621,16 @@ function checkoutPage() {
             this.submitting = true;
             const formData = new FormData(form);
             formData.set('cart_items', JSON.stringify(this.items));
-            formData.set('total_amount', this.subtotal().toFixed(2));
+            formData.set('total_amount', this.grandTotal().toFixed(2));
             formData.set('payment_method', this.paymentMethod);
+            if (this.appliedDiscount && this.appliedDiscount.code) {
+                formData.set('discount_code', this.appliedDiscount.code);
+            }
+            if (transactionNumber) {
+                formData.set('transaction_number', transactionNumber);
+            }
 
-            const savedTotal = this.subtotal().toFixed(2);
+            const savedTotal = this.grandTotal().toFixed(2);
             const savedCount = this.totalItems();
             const savedPayment = this.getPaymentLabel();
 

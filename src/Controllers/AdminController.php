@@ -6,6 +6,7 @@ use App\Core\Controller;
 use App\Core\Session;
 use App\Core\SupabaseStorage;
 use App\Models\AuditLog;
+use App\Models\DiscountCode;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\Order;
@@ -379,6 +380,77 @@ class AdminController extends Controller {
     }
 
     /**
+     * Verify GCash payment for an order (sets payment_status = 2 Paid)
+     */
+    public function verifyPayment(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        if ($orderId <= 0) {
+            $err = 'Invalid order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/admin/orders');
+            return;
+        }
+
+        $verified = $this->orderModel->verifyPayment($orderId);
+        if ($verified) {
+            $msg = "Payment verified for Order #{$orderId}!";
+            $this->auditLog->log('Verified GCash Payment', 'order', $orderId, "Verified GCash payment for Order #{$orderId}");
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/admin/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not verify payment.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/admin/orders');
+    }
+
+    /**
+     * Decline a GCash payment with a reason so the customer can re-submit
+     */
+    public function declinePayment(): void {
+        $orderId = (int)($_POST['order_id'] ?? 0);
+        $reason = trim((string)($_POST['decline_reason'] ?? ''));
+        if ($orderId <= 0) {
+            $err = 'Invalid order.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 400);
+            }
+            flash('error', $err);
+            $this->redirect('/admin/orders');
+            return;
+        }
+
+        $declined = $this->orderModel->declinePayment($orderId, $reason);
+        if ($declined) {
+            $msg = "GCash payment declined for Order #{$orderId}. Customer can submit a new reference.";
+            $this->auditLog->log('Declined GCash Payment', 'order', $orderId, "Declined GCash payment for Order #{$orderId}" . ($reason !== '' ? " — Reason: {$reason}" : ''));
+            if ($this->isAjax()) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => $orderId, 'redirect' => url('/admin/orders')]);
+            }
+            flash('success', $msg);
+        } else {
+            $err = 'Could not decline payment.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
+        }
+
+        $this->redirect('/admin/orders');
+    }
+
+    /**
      * Menu & Product Catalog Management
      */
     public function products(): void {
@@ -588,5 +660,205 @@ class AdminController extends Controller {
             'targetFilter' => $targetFilter,
             'search'       => $search,
         ], false);
+    }
+
+    /**
+     * Promo & Discount Codes Management
+     */
+    public function discounts(): void {
+        $discounts = (new DiscountCode())->getAll();
+        $this->view('admin/discounts', [
+            'pageTitle' => 'Promo & Discount Codes - Hinabi Bakes',
+            'discounts' => $discounts,
+        ], false);
+    }
+
+    /**
+     * Create or update a promo/discount code
+     */
+    public function saveDiscount(): void {
+        $id = (int)($_POST['id'] ?? 0);
+        $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+        $discount = (float)($_POST['discount'] ?? 0);
+        $useCount = (int)($_POST['use_count'] ?? 0);
+        $isActive = isset($_POST['is_active']);
+
+        $errors = [];
+        if ($code === '' || !preg_match('/^[A-Z0-9_-]{2,32}$/', $code)) {
+            $errors['code'] = 'Code must be 2-32 letters, numbers, dashes, or underscores.';
+        }
+        if ($discount <= 0 || $discount > 100) {
+            $errors['discount'] = 'Discount percentage must be between 1 and 100.';
+        }
+        if ($useCount < 0) {
+            $errors['use_count'] = 'Use count cannot be negative.';
+        }
+
+        if (!empty($errors)) {
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'errors' => $errors, 'error' => reset($errors)], 400);
+            }
+            flash('error', implode(' ', $errors));
+            $this->redirect('/admin/discounts');
+            return;
+        }
+
+        $model = new DiscountCode();
+        if ($id > 0) {
+            $saved = $model->update($id, $code, $discount, $useCount, $isActive);
+            $msg = $saved ? "Updated promo code '{$code}'!" : 'Failed to update promo code.';
+            if ($saved) {
+                $this->auditLog->log('Updated Promo Code', 'product', $id, "Updated code '{$code}' ({$discount}% off, uses: {$useCount})");
+            }
+        } else {
+            $saved = $model->create($code, $discount, $useCount, $isActive);
+            $msg = $saved ? "Created promo code '{$code}'!" : 'Failed to create promo code (code may already exist).';
+            if ($saved) {
+                $this->auditLog->log('Created Promo Code', 'product', null, "Created code '{$code}' ({$discount}% off, uses: {$useCount})");
+            }
+        }
+
+        if ($this->isAjax()) {
+            if ($saved) {
+                flash('success', $msg);
+                $this->json(['success' => true, 'message' => $msg, 'redirect' => url('/admin/discounts')]);
+            }
+            $this->json(['success' => false, 'error' => $msg], 500);
+        }
+
+        flash($saved ? 'success' : 'error', $msg);
+        $this->redirect('/admin/discounts');
+    }
+
+    /**
+     * Upload / replace the shop's GCash QR code image
+     */
+    public function uploadGcashQr(): void {
+        if (empty($_FILES['qr_image']) || ($_FILES['qr_image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            flash('error', 'Please select a valid QR image file to upload.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $file = $_FILES['qr_image'];
+        if (($file['size'] ?? 0) > 5 * 1024 * 1024) {
+            flash('error', 'QR image must be 5 MB or smaller.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($file['tmp_name']);
+        $extMap = [
+            'image/png'  => 'png',
+            'image/jpeg' => 'jpg',
+            'image/webp' => 'webp',
+        ];
+        if (!isset($extMap[$mime])) {
+            flash('error', 'Only PNG, JPG, or WEBP images are allowed for the GCash QR.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $ext = $extMap[$mime];
+        $storage = new SupabaseStorage();
+
+        if ($storage->isConfigured()) {
+            $bucketReady = $storage->ensureBucketExists();
+            if (empty($bucketReady['success'])) {
+                flash('error', $bucketReady['error'] ?? 'Could not prepare Supabase Storage bucket.');
+                $this->redirect('/admin');
+                return;
+            }
+
+            $bytes = @file_get_contents($file['tmp_name']);
+            if ($bytes === false) {
+                flash('error', 'Could not read uploaded QR image.');
+                $this->redirect('/admin');
+                return;
+            }
+
+            $uploadRes = $storage->uploadBytes($bytes, 'qr/gcash-qr.' . $ext, $mime);
+            if (empty($uploadRes['success'])) {
+                flash('error', $uploadRes['error'] ?? 'Failed to upload QR image to Supabase bucket.');
+                $this->redirect('/admin');
+                return;
+            }
+
+            $qrPublicUrl = $uploadRes['url'] . '?v=' . time();
+            $storageDir = dirname(__DIR__, 2) . '/storage';
+            if (!is_dir($storageDir)) {
+                @mkdir($storageDir, 0775, true);
+            }
+            file_put_contents($storageDir . '/gcash_qr_url.txt', $qrPublicUrl);
+
+            $this->auditLog->log('Updated GCash QR', 'system', null, 'Uploaded new GCash QR code to Supabase bucket (' . $ext . ')');
+            flash('success', 'GCash QR code uploaded to Supabase bucket!');
+            $this->redirect('/admin');
+            return;
+        }
+
+        // Local fallback when Supabase Storage is not configured
+        $targetDir = dirname(__DIR__, 2) . '/public/assets/images';
+        if (!is_dir($targetDir) && !mkdir($targetDir, 0775, true)) {
+            flash('error', 'Could not create upload directory.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        foreach (['png', 'jpg', 'jpeg', 'webp'] as $oldExt) {
+            $oldFile = $targetDir . '/gcash-qr.' . $oldExt;
+            if (is_file($oldFile)) {
+                @unlink($oldFile);
+            }
+        }
+
+        $dest = $targetDir . '/gcash-qr.' . $ext;
+        if (!move_uploaded_file($file['tmp_name'], $dest)) {
+            flash('error', 'Failed to save uploaded QR image.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $this->auditLog->log('Updated GCash QR', 'system', null, 'Uploaded new GCash QR code image locally (' . $ext . ')');
+        flash('success', 'GCash QR code updated successfully!');
+        $this->redirect('/admin');
+    }
+
+    /**
+     * Save the pinned store location (latitude, longitude, address) for delivery fee calculation
+     */
+    public function saveStoreLocation(): void {
+        $lat = isset($_POST['latitude']) && is_numeric($_POST['latitude']) ? (float)$_POST['latitude'] : null;
+        $lng = isset($_POST['longitude']) && is_numeric($_POST['longitude']) ? (float)$_POST['longitude'] : null;
+        $address = trim((string)($_POST['address'] ?? ''));
+
+        if ($lat === null || $lng === null || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+            flash('error', 'Please pin a valid store location on the map.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $storageDir = dirname(__DIR__, 2) . '/storage';
+        if (!is_dir($storageDir) && !mkdir($storageDir, 0775, true)) {
+            flash('error', 'Could not create storage directory.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $payload = [
+            'latitude'  => round($lat, 6),
+            'longitude' => round($lng, 6),
+            'address'   => $address !== '' ? $address : 'Custom Store Pin',
+        ];
+        if (file_put_contents($storageDir . '/store_location.json', json_encode($payload, JSON_PRETTY_PRINT)) === false) {
+            flash('error', 'Failed to save store location.');
+            $this->redirect('/admin');
+            return;
+        }
+
+        $this->auditLog->log('Updated Store Location', 'system', null, "Updated store pin to {$payload['latitude']}, {$payload['longitude']} ({$payload['address']})");
+        flash('success', 'Store location updated! Delivery fees will now calculate from this pin.');
+        $this->redirect('/admin');
     }
 }

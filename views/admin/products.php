@@ -6,13 +6,19 @@
         <h1 class="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">Product Catalog</h1>
         <p class="text-sm text-stone-500 mt-1">Add cookies and cakes, update prices, descriptions, and publish or unpublish items.</p>
     </div>
-    <button type="button" onclick="openNewProductForm()"
-            class="inline-flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition cursor-pointer">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
-        </svg>
-        Add New Product
-    </button>
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="<?= url('/admin/discounts') ?>"
+           class="inline-flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold py-2.5 px-4 rounded-xl text-xs border border-amber-200 transition">
+            Promo Codes
+        </a>
+        <button type="button" onclick="openNewProductForm()"
+                class="inline-flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+            </svg>
+            Add New Product
+        </button>
+    </div>
 </div>
 
 <!-- Add / Edit Product Form -->

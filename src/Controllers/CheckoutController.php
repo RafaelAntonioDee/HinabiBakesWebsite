@@ -6,6 +6,7 @@ use App\Core\Controller;
 use App\Core\Session;
 use App\Models\Address;
 use App\Models\Cart;
+use App\Models\DiscountCode;
 use App\Models\Order;
 use App\Models\User;
 
@@ -50,7 +51,15 @@ class CheckoutController extends Controller {
             $this->redirect('/cart');
             return;
         }
-        $deliveryFee = $this->calculateDeliveryFee($subtotal);
+        $defaultAddress = null;
+        foreach ($addresses as $addr) {
+            if (!empty($addr['is_default'])) {
+                $defaultAddress = $addr;
+                break;
+            }
+        }
+        $defaultAddress = $defaultAddress ?? ($addresses[0] ?? null);
+        $deliveryFee = Order::calculateDeliveryFeeFromAddress($defaultAddress);
         $total = round($subtotal + $deliveryFee, 2);
 
         $this->view('pages/checkout', [
@@ -149,12 +158,38 @@ class CheckoutController extends Controller {
             $this->redirect('/cart');
             return;
         }
-        $deliveryFee = $this->calculateDeliveryFee($totals['subtotal']);
-        $totalAmount = round($totals['subtotal'] + $deliveryFee, 2);
+        $deliveryFee = Order::calculateDeliveryFeeFromAddress($address);
         $customerNote = trim((string)($_POST['customer_note'] ?? $_POST['notes'] ?? ''));
+        $discountCode = trim((string)($_POST['discount_code'] ?? ''));
+        $transactionNumber = trim((string)($_POST['transaction_number'] ?? ''));
+
+        $discountAmount = 0.0;
+        if ($discountCode !== '') {
+            $discRow = (new DiscountCode())->findByCode($discountCode);
+            if (!$discRow || empty($discRow['is_active'])) {
+                $err = "Promo code '{$discountCode}' is invalid or inactive.";
+                if ($this->isAjax()) {
+                    $this->json(['success' => false, 'message' => $err], 422);
+                }
+                flash('error', $err);
+                $this->redirect('/checkout');
+                return;
+            }
+            if ((int)($discRow['use_count'] ?? 0) <= 0) {
+                $err = "Promo code '{$discountCode}' has reached its maximum uses.";
+                if ($this->isAjax()) {
+                    $this->json(['success' => false, 'message' => $err], 422);
+                }
+                flash('error', $err);
+                $this->redirect('/checkout');
+                return;
+            }
+            $discountAmount = round($totals['subtotal'] * ((float)$discRow['discount'] / 100.0), 2);
+        }
+        $totalAmount = round(max(0.0, $totals['subtotal'] - $discountAmount) + $deliveryFee, 2);
 
         $orderModel = new Order();
-        $result = $orderModel->createFromCart($userId, (int)$addressId, $paymentTypeId, $deliveryFee, $customerNote);
+        $result = $orderModel->createFromCart($userId, (int)$addressId, $paymentTypeId, $deliveryFee, $customerNote, $discountCode, $transactionNumber);
 
         if (!$result['success']) {
             $err = $result['error'] ?? 'Failed to place order. Please try again.';
@@ -185,10 +220,36 @@ class CheckoutController extends Controller {
         $this->redirect('/');
     }
 
+    /**
+     * Validate a promo/discount code (POST / AJAX)
+     */
+    public function validateDiscount(): void {
+        $raw = file_get_contents('php://input');
+        $json = $raw ? json_decode($raw, true) : null;
+        $code = strtoupper(trim((string)($json['code'] ?? $_POST['code'] ?? '')));
+
+        if ($code === '') {
+            $this->json(['success' => false, 'error' => 'Please enter a promo code.'], 422);
+        }
+
+        $disc = (new DiscountCode())->findByCode($code);
+        if (!$disc || empty($disc['is_active'])) {
+            $this->json(['success' => false, 'message' => 'Invalid or inactive promo code.', 'error' => 'Invalid or inactive promo code.'], 404);
+        }
+        if ((int)($disc['use_count'] ?? 0) <= 0) {
+            $this->json(['success' => false, 'message' => 'This promo code has reached its maximum uses.', 'error' => 'This promo code has reached its maximum uses.'], 422);
+        }
+
+        $this->json([
+            'success'          => true,
+            'discount_id'      => (int)$disc['id'],
+            'code'             => $disc['code'],
+            'discount_percent' => (float)$disc['discount'],
+        ]);
+    }
+
     private function calculateDeliveryFee(float $subtotal): float {
-        $freeDeliveryThreshold = 50.00;
-        $standardFee = 5.00;
-        return ($subtotal >= $freeDeliveryThreshold) ? 0.00 : $standardFee;
+        return 40.00;
     }
 
     /**

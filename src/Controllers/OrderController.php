@@ -131,7 +131,8 @@ class OrderController extends Controller {
             return;
         }
 
-        $paid = $this->orderModel->submitGcashPayment($orderId, (int)Session::id(), $txNumber);
+        $orderModel = new Order();
+        $paid = $orderModel->submitGcashPayment($orderId, (int)Session::id(), $txNumber);
         if ($paid) {
             $msg = 'GCash payment submitted! Thank you.';
             if ($this->isAjax()) {

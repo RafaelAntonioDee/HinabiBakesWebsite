@@ -217,18 +217,45 @@
                     <span x-text="formattedDeadline()"></span>
                 </div>
 
-                <div class="space-y-3 text-sm border-t border-amber-100 pt-4">
+                <!-- Promo / Discount Code -->
+                <div class="mb-4 pt-3 border-t border-amber-100">
+                    <label for="preorder-promo-input" class="block text-xs font-bold uppercase tracking-wider text-amber-900 mb-1.5">Promo / Discount Code</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="preorder-promo-input" x-model="promoInput" :disabled="appliedDiscount !== null || promoLoading"
+                               @keydown.enter.prevent="applyPromo()"
+                               placeholder="Enter promo code"
+                               class="flex-1 min-w-0 px-3 py-2 text-xs uppercase placeholder:normal-case tracking-wider font-semibold placeholder:font-normal placeholder:tracking-normal rounded-lg border border-amber-200 bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-60">
+                        <button type="button" x-show="appliedDiscount === null" @click="applyPromo()" :disabled="promoLoading || !promoInput.trim()"
+                                class="px-3.5 py-2 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50">
+                            <span x-show="!promoLoading">Apply</span>
+                            <span x-show="promoLoading">...</span>
+                        </button>
+                        <button type="button" x-show="appliedDiscount !== null" @click="removePromo()"
+                                class="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
+                            Remove
+                        </button>
+                    </div>
+                    <p x-show="promoMessage" x-text="promoMessage"
+                       :class="promoSuccess ? 'text-emerald-700' : 'text-rose-600'"
+                       class="text-[11px] font-medium mt-1.5"></p>
+                </div>
+
+                <div class="space-y-2.5 text-sm border-t border-amber-100 pt-4">
                     <div class="flex justify-between text-gray-600">
                         <span>Items (<span x-text="totalItems()"></span>)</span>
                         <span class="font-semibold text-gray-800" x-text="'₱' + subtotal().toFixed(2)"></span>
                     </div>
                     <div class="flex justify-between text-gray-600">
-                        <span>Delivery Fee</span>
-                        <span class="font-semibold text-gray-800">Free</span>
+                        <span>Delivery Fee <span class="text-[11px] text-gray-400" x-text="deliveryFeeLabel()"></span></span>
+                        <span class="font-semibold text-gray-800" x-text="'₱' + deliveryFee().toFixed(2)"></span>
+                    </div>
+                    <div x-show="discountAmount() > 0" x-cloak class="flex justify-between text-emerald-700">
+                        <span>Discount (<span x-text="appliedDiscount ? appliedDiscount.code + ' · ' + appliedDiscount.discount_percent + '%' : ''"></span>)</span>
+                        <span class="font-semibold" x-text="'-₱' + discountAmount().toFixed(2)"></span>
                     </div>
                     <div class="border-t border-amber-100 pt-3 flex justify-between text-base">
                         <span class="font-bold text-amber-950">Total</span>
-                        <span class="font-bold text-amber-800 text-lg" x-text="'₱' + subtotal().toFixed(2)"></span>
+                        <span class="font-bold text-amber-800 text-lg" x-text="'₱' + grandTotal().toFixed(2)"></span>
                     </div>
                 </div>
 
@@ -309,6 +336,11 @@ function preOrderPage() {
         deadline: <?= json_encode($defaultDeadline) ?>,
         orderNote: '',
         paymentMethod: 'gcash',
+        promoInput: '',
+        promoLoading: false,
+        promoMessage: '',
+        promoSuccess: false,
+        appliedDiscount: null,
         submitting: false,
         orderConfirmed: false,
         confirmMessage: '',
@@ -337,6 +369,93 @@ function preOrderPage() {
 
         subtotal() {
             return this.selectedItems.reduce((sum, i) => sum + (parseFloat(i.price) * (parseInt(i.qty, 10) || 0)), 0);
+        },
+
+        selectedAddress() {
+            return (this.addresses || []).find(a => Number(a.id) === Number(this.selectedAddressId)) || null;
+        },
+
+        deliveryFee() {
+            const addr = this.selectedAddress();
+            if (!addr) return 40;
+            const storeLat = <?= json_encode((float)(storeLocation()['latitude'] ?? 14.3367)) ?>;
+            const storeLng = <?= json_encode((float)(storeLocation()['longitude'] ?? 121.0806)) ?>;
+            const lat = parseFloat(addr.latitude);
+            const lng = parseFloat(addr.longitude);
+            if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+                const R = 6371;
+                const dLat = (lat - storeLat) * Math.PI / 180;
+                const dLon = (lng - storeLng) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                    Math.cos(storeLat * Math.PI / 180) * Math.cos(lat * Math.PI / 180) *
+                    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                const distKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                if (distKm <= 5.0) return 40.00;
+                return 40.00 + (Math.ceil(distKm - 5.0) * 10.00);
+            }
+            const city = (addr.city || '').toLowerCase();
+            return (city.includes('binan') || city.includes('biñan')) ? 40.00 : 60.00;
+        },
+
+        deliveryFeeLabel() {
+            const fee = this.deliveryFee();
+            return fee <= 40 ? '(Biñan Base)' : '(Distance-based)';
+        },
+
+        discountAmount() {
+            if (!this.appliedDiscount) return 0;
+            const pct = parseFloat(this.appliedDiscount.discount_percent || 0);
+            if (isNaN(pct) || pct <= 0) return 0;
+            return Math.round((this.subtotal() * (pct / 100)) * 100) / 100;
+        },
+
+        grandTotal() {
+            return Math.max(0, Math.round((this.subtotal() + this.deliveryFee() - this.discountAmount()) * 100) / 100);
+        },
+
+        applyPromo() {
+            const code = (this.promoInput || '').trim().toUpperCase();
+            if (!code || this.promoLoading) return;
+            this.promoLoading = true;
+            this.promoMessage = '';
+            $.ajax({
+                url: '<?= url('/api/discount/validate') ?>',
+                type: 'POST',
+                data: { code },
+                dataType: 'json',
+                success: (res) => {
+                    this.promoLoading = false;
+                    if (res.success) {
+                        this.appliedDiscount = {
+                            discount_id: res.discount_id,
+                            code: res.code,
+                            discount_percent: res.discount_percent
+                        };
+                        this.promoSuccess = true;
+                        this.promoMessage = `Code ${res.code} applied (${res.discount_percent}% off subtotal).`;
+                    } else {
+                        this.promoSuccess = false;
+                        const err = res.message || res.error || 'Invalid or inactive promo code.';
+                        this.promoMessage = err;
+                        if (window.showNotification) window.showNotification(err, 'error');
+                    }
+                },
+                error: (xhr) => {
+                    this.promoLoading = false;
+                    this.promoSuccess = false;
+                    const res = xhr && xhr.responseJSON ? xhr.responseJSON : {};
+                    const err = res.message || res.error || 'Could not validate promo code.';
+                    this.promoMessage = err;
+                    if (window.showNotification) window.showNotification(err, 'error');
+                }
+            });
+        },
+
+        removePromo() {
+            this.appliedDiscount = null;
+            this.promoInput = '';
+            this.promoMessage = '';
+            this.promoSuccess = false;
         },
 
         formattedDeadline() {
@@ -376,6 +495,9 @@ function preOrderPage() {
             const formData = new FormData(form);
             formData.set('preorder_items', JSON.stringify(this.selectedItems.map(i => ({ product_id: i.id, quantity: i.qty }))));
             formData.set('payment_method', this.paymentMethod);
+            if (this.appliedDiscount && this.appliedDiscount.code) {
+                formData.set('discount_code', this.appliedDiscount.code);
+            }
 
             $.ajax({
                 url: form.action,
@@ -387,7 +509,7 @@ function preOrderPage() {
                         this.confirmMessage = res.message || 'Your pre-order has been scheduled.';
                         this.confirmOrderNumber = res.order_number || '';
                         this.confirmDeadline = res.deadline || this.formattedDeadline();
-                        this.confirmTotal = res.total || this.subtotal().toFixed(2);
+                        this.confirmTotal = res.total || this.grandTotal().toFixed(2);
                         this.orderConfirmed = true;
                     } else {
                         if (window.showNotification) window.showNotification((res && res.message) || 'Could not schedule pre-order.', 'error');

@@ -13,8 +13,26 @@
         </a>
         <a href="<?= url('/admin/products') ?>" class="inline-flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white font-bold py-2 px-4 rounded-lg text-xs shadow transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z"/></svg>
-            Catalog & Prices
+            Catalog &amp; Prices
         </a>
+        <a href="<?= url('/admin/discounts') ?>" class="inline-flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold py-2 px-4 rounded-lg text-xs border border-amber-200 transition">
+            Promo Codes
+        </a>
+        <button type="button" onclick="document.getElementById('adminQrModal').classList.remove('hidden')"
+                class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold py-2 px-4 rounded-lg text-xs shadow transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z"/>
+            </svg>
+            GCash QR
+        </button>
+        <button type="button" onclick="openStoreLocationModal()"
+                class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-lg text-xs shadow transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"/>
+            </svg>
+            Store Location
+        </button>
     </div>
 </div>
 
@@ -214,5 +232,198 @@
         </div>
     </div>
 </div>
+
+<!-- GCash Payment QR Code Modal -->
+<?php $currentQrUrl = gcashQrUrl(); ?>
+<div id="adminQrModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-stone-900">GCash Payment QR Code</h3>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider <?= $currentQrUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' ?>">
+                    <?= $currentQrUrl ? 'Custom QR Active' : 'Placeholder' ?>
+                </span>
+            </div>
+            <button type="button" onclick="document.getElementById('adminQrModal').classList.add('hidden')" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>
+        </div>
+
+        <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-4 text-center">
+            <div class="w-56 h-56 mx-auto rounded-xl border border-sky-200 bg-white p-2.5 flex items-center justify-center overflow-hidden shadow-sm">
+                <?php if ($currentQrUrl): ?>
+                    <img src="<?= e($currentQrUrl) ?>" alt="Current GCash QR" class="w-full h-full object-contain rounded-lg">
+                <?php else: ?>
+                    <svg class="w-full h-full text-sky-900" viewBox="0 0 100 100" fill="currentColor" aria-label="Placeholder GCash QR Code">
+                        <rect x="6" y="6" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                        <rect x="13" y="13" width="12" height="12" rx="1"/>
+                        <rect x="68" y="6" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                        <rect x="75" y="13" width="12" height="12" rx="1"/>
+                        <rect x="6" y="68" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="5"/>
+                        <rect x="13" y="75" width="12" height="12" rx="1"/>
+                        <rect x="40" y="10" width="6" height="6"/><rect x="52" y="10" width="8" height="6"/><rect x="42" y="22" width="10" height="6"/>
+                        <rect x="10" y="42" width="6" height="8"/><rect x="22" y="44" width="10" height="6"/><rect x="38" y="40" width="12" height="12" rx="2"/>
+                        <rect x="56" y="42" width="8" height="6"/><rect x="72" y="40" width="10" height="8"/><rect x="86" y="44" width="8" height="10"/>
+                        <rect x="40" y="58" width="8" height="8"/><rect x="54" y="56" width="10" height="6"/><rect x="70" y="56" width="8" height="10"/>
+                        <rect x="42" y="72" width="10" height="6"/><rect x="60" y="70" width="8" height="12"/><rect x="76" y="72" width="14" height="8"/>
+                        <rect x="44" y="84" width="12" height="8"/><rect x="64" y="86" width="10" height="6"/><rect x="82" y="84" width="10" height="8"/>
+                    </svg>
+                <?php endif; ?>
+            </div>
+            <p class="text-[11px] text-stone-500 mt-2">Shown to customers on Checkout and My Orders (PNG, JPG, or WEBP, max 5 MB).</p>
+        </div>
+
+        <form action="<?= url('/admin/qr/upload') ?>" method="POST" enctype="multipart/form-data" class="space-y-4">
+            <div>
+                <label for="adminQrFileInput" class="block text-xs font-semibold text-stone-600 uppercase mb-1.5">Upload New QR Image</label>
+                <input type="file" id="adminQrFileInput" name="qr_image" accept="image/png,image/jpeg,image/webp" required
+                       class="w-full text-xs text-stone-600 border border-stone-200 rounded-xl p-2 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-amber-900 hover:file:bg-amber-100 cursor-pointer">
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button type="button" onclick="document.getElementById('adminQrModal').classList.add('hidden')"
+                        class="px-4 py-2 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow transition cursor-pointer">
+                    Update QR Code
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Store Location Modal (Leaflet + OpenStreetMap) -->
+<?php $currentStoreLoc = storeLocation(); ?>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<div id="adminStoreLocationModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl shadow-2xl border border-amber-100 max-w-lg w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div>
+                <h3 class="text-base font-bold text-stone-900">Pin Store Location</h3>
+                <p class="text-[11px] text-stone-500">Delivery fees calculate from this pin (₱40 within 5 km, +₱10/km beyond).</p>
+            </div>
+            <button type="button" onclick="closeStoreLocationModal()" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>
+        </div>
+
+        <div class="flex gap-2">
+            <input type="text" id="storeSearchQuery" placeholder="Search street, barangay, or city..."
+                   onkeydown="if (event.key === 'Enter') { event.preventDefault(); searchStoreLocation(); }"
+                   class="flex-1 px-3 py-2 text-xs border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            <button type="button" onclick="searchStoreLocation()"
+                    class="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer">
+                Search
+            </button>
+        </div>
+
+        <div id="storeLocationMap" class="w-full h-64 rounded-xl border border-stone-200 overflow-hidden bg-stone-100"></div>
+
+        <form action="<?= url('/admin/store-location/save') ?>" method="POST" class="space-y-3">
+            <input type="hidden" name="latitude" id="storeLatInput" value="<?= e($currentStoreLoc['latitude']) ?>">
+            <input type="hidden" name="longitude" id="storeLngInput" value="<?= e($currentStoreLoc['longitude']) ?>">
+
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-xs space-y-1">
+                <div class="flex items-center justify-between text-[11px] font-mono text-emerald-900">
+                    <span>Pinned Coordinates:</span>
+                    <span id="storeCoordsLabel" class="font-bold"><?= number_format((float)$currentStoreLoc['latitude'], 6) ?>, <?= number_format((float)$currentStoreLoc['longitude'], 6) ?></span>
+                </div>
+                <input type="text" name="address" id="storeAddressInput" value="<?= e($currentStoreLoc['address']) ?>"
+                       placeholder="Pinned store address"
+                       class="w-full mt-1 px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-600">
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button type="button" onclick="closeStoreLocationModal()"
+                        class="px-4 py-2 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow transition cursor-pointer">
+                    Save Store Location
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+let storeMap = null;
+let storeMarker = null;
+
+function setStorePin(lat, lng, updateAddress = true) {
+    const fixedLat = Number(lat).toFixed(6);
+    const fixedLng = Number(lng).toFixed(6);
+    document.getElementById('storeLatInput').value = fixedLat;
+    document.getElementById('storeLngInput').value = fixedLng;
+    document.getElementById('storeCoordsLabel').textContent = fixedLat + ', ' + fixedLng;
+    if (updateAddress) {
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${fixedLat}&lon=${fixedLng}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.display_name) {
+                    document.getElementById('storeAddressInput').value = data.display_name;
+                }
+            })
+            .catch(() => {});
+    }
+}
+
+function openStoreLocationModal() {
+    document.getElementById('adminStoreLocationModal').classList.remove('hidden');
+    const lat = parseFloat(document.getElementById('storeLatInput').value) || 14.3367;
+    const lng = parseFloat(document.getElementById('storeLngInput').value) || 121.0806;
+
+    setTimeout(() => {
+        if (!storeMap) {
+            storeMap = L.map('storeLocationMap').setView([lat, lng], 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(storeMap);
+            storeMarker = L.marker([lat, lng], { draggable: true }).addTo(storeMap);
+            storeMarker.on('dragend', (e) => {
+                const pos = e.target.getLatLng();
+                setStorePin(pos.lat, pos.lng, true);
+            });
+            storeMap.on('click', (e) => {
+                storeMarker.setLatLng(e.latlng);
+                setStorePin(e.latlng.lat, e.latlng.lng, true);
+            });
+        } else {
+            storeMap.invalidateSize();
+            storeMap.setView([lat, lng], 15);
+            storeMarker.setLatLng([lat, lng]);
+        }
+    }, 100);
+}
+
+function closeStoreLocationModal() {
+    document.getElementById('adminStoreLocationModal').classList.add('hidden');
+}
+
+function searchStoreLocation() {
+    const q = (document.getElementById('storeSearchQuery').value || '').trim();
+    if (!q) return;
+    fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=1`)
+        .then(r => r.json())
+        .then(results => {
+            if (Array.isArray(results) && results.length > 0) {
+                const hit = results[0];
+                const lat = parseFloat(hit.lat);
+                const lng = parseFloat(hit.lon);
+                if (storeMap && storeMarker) {
+                    storeMap.setView([lat, lng], 16);
+                    storeMarker.setLatLng([lat, lng]);
+                }
+                setStorePin(lat, lng, false);
+                if (hit.display_name) {
+                    document.getElementById('storeAddressInput').value = hit.display_name;
+                }
+            } else if (window.showNotification) {
+                window.showNotification('Location not found. Try a more specific search.', 'error');
+            }
+        })
+        .catch(() => {
+            if (window.showNotification) window.showNotification('Could not search OpenStreetMap.', 'error');
+        });
+}
+</script>
 
 <?php require_once dirname(__DIR__) . '/layouts/admin_footer.php'; ?>

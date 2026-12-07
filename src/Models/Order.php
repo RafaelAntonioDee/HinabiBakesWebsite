@@ -17,6 +17,41 @@ class Order extends Model {
     
     private const PAYMENT_STATUS_COD     = 1;
     private const PAYMENT_STATUS_PENDING = 3;
+    private const BINAN_LAT = 14.3367;
+    private const BINAN_LNG = 121.0806;
+
+    /**
+     * Calculate delivery fee based on Haversine distance from Biñan City (₱40 within 5 km, +₱10/km beyond).
+     */
+    public static function calculateDeliveryFeeFromAddress(?array $address): float {
+        if (!$address) {
+            return 40.00;
+        }
+        $lat = isset($address['latitude']) && is_numeric($address['latitude']) ? (float)$address['latitude'] : null;
+        $lng = isset($address['longitude']) && is_numeric($address['longitude']) ? (float)$address['longitude'] : null;
+
+        if ($lat !== null && $lng !== null && ($lat != 0.0 || $lng != 0.0)) {
+            $storeLoc = function_exists('storeLocation') ? storeLocation() : ['latitude' => self::BINAN_LAT, 'longitude' => self::BINAN_LNG];
+            $baseLat = (float)($storeLoc['latitude'] ?? self::BINAN_LAT);
+            $baseLng = (float)($storeLoc['longitude'] ?? self::BINAN_LNG);
+
+            $earthRadiusKm = 6371.0;
+            $dLat = deg2rad($lat - $baseLat);
+            $dLng = deg2rad($lng - $baseLng);
+            $a = sin($dLat / 2) * sin($dLat / 2)
+                + cos(deg2rad($baseLat)) * cos(deg2rad($lat)) * sin($dLng / 2) * sin($dLng / 2);
+            $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+            $distanceKm = $earthRadiusKm * $c;
+
+            if ($distanceKm <= 5.0) {
+                return 40.00;
+            }
+            return (float)(40 + ((int)ceil($distanceKm - 5.0) * 10));
+        }
+
+        $city = strtolower(trim((string)($address['city'] ?? '')));
+        return (str_contains($city, 'biñan') || str_contains($city, 'binan')) ? 40.00 : 60.00;
+    }
 
     public function createOrder(int $userId, array $address, array $items, string $paymentMethod, string $note = ''): array {
         $db = $this->getDb();
@@ -118,8 +153,13 @@ class Order extends Model {
                        u.email AS customer_email,
                        u.phone_number,
                        os.status AS status_name,
+                       pay.payment_type AS payment_type_id,
+                       pay.payment_status AS payment_status_id,
+                       pay.transaction_number,
                        pt.type AS payment_type_name,
                        ps.status_type AS payment_status_name,
+                       dc.code AS discount_code,
+                       dc.discount AS discount_percent,
                        ad.street_address, ad.barangay, ad.city
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.id
@@ -127,6 +167,7 @@ class Order extends Model {
                 LEFT JOIN payments pay ON o.payment_id = pay.id
                 LEFT JOIN payment_types pt ON pay.payment_type = pt.id
                 LEFT JOIN payment_statuses ps ON pay.payment_status = ps.id
+                LEFT JOIN discount_codes dc ON o.discount_id = dc.id
                 LEFT JOIN user_address_details ad ON o.address_id = ad.id
                 WHERE 1=1";
         $params = [];
@@ -331,7 +372,15 @@ class Order extends Model {
      *
      * @return array{success: bool, order_id?: int, order_number?: string, error?: string}
      */
-    public function createFromCart(int $userId, int $addressId, int $paymentTypeId = 1, float $deliveryFee = 0.00, ?string $customerNote = null): array {
+    public function createFromCart(
+        int $userId,
+        int $addressId,
+        int $paymentTypeId = 1,
+        float $deliveryFee = 40.00,
+        ?string $customerNote = null,
+        ?string $discountCode = null,
+        ?string $transactionNumber = null
+    ): array {
         $db = $this->getDb();
         $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
 
@@ -415,7 +464,34 @@ class Order extends Model {
                 $db->rollBack();
                 return ['success' => false, 'error' => 'Minimum order amount is ₱100.00 before checkout.'];
             }
-            $totalAmount = round($subtotal + $deliveryFee, 2);
+
+            $discountId = null;
+            $discountAmount = 0.0;
+            $cleanCode = strtoupper(trim((string)($discountCode ?? '')));
+            if ($cleanCode !== '') {
+                $discRow = (new DiscountCode())->findByCode($cleanCode);
+                if (!$discRow || empty($discRow['is_active'])) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Promo code '{$cleanCode}' is invalid or inactive."];
+                }
+                if ((int)($discRow['use_count'] ?? 0) <= 0) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Promo code '{$cleanCode}' has reached its maximum uses."];
+                }
+                $discountId = (int)$discRow['id'];
+                $decDisc = $db->prepare(
+                    "UPDATE discount_codes SET use_count = use_count - 1 WHERE id = :id AND is_active = TRUE AND use_count > 0"
+                );
+                $decDisc->execute([':id' => $discountId]);
+                if ($decDisc->rowCount() !== 1) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Promo code '{$cleanCode}' has reached its maximum uses."];
+                }
+                $discountAmount = round($subtotal * ((float)$discRow['discount'] / 100.0), 2);
+            }
+
+            $discountedSubtotal = max(0.0, round($subtotal - $discountAmount, 2));
+            $totalAmount = round($discountedSubtotal + $deliveryFee, 2);
             $orderNumber = 'HB-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
             // Deduct stock atomically with guard (stock >= :qty) to prevent negative stock
@@ -440,21 +516,22 @@ class Order extends Model {
             $paymentStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod'])
                 ? self::PAYMENT_STATUS_COD
                 : self::PAYMENT_STATUS_PENDING;
-            $paySql = "INSERT INTO payments (payment_type, payment_status) VALUES (:payment_type, :payment_status)";
+            $tx = ($paymentTypeId === self::PAYMENT_TYPES['gcash']) ? trim((string)($transactionNumber ?? '')) : '';
+            $paySql = "INSERT INTO payments (payment_type, payment_status, transaction_number) VALUES (:payment_type, :payment_status, :tx)";
             if ($isPgsql) {
                 $paySql .= " RETURNING id";
             }
             $payStmt = $db->prepare($paySql);
-            $payStmt->execute([
-                ':payment_type'   => $paymentTypeId,
-                ':payment_status' => $paymentStatusId,
-            ]);
+            $payStmt->bindValue(':payment_type', $paymentTypeId, PDO::PARAM_INT);
+            $payStmt->bindValue(':payment_status', $paymentStatusId, PDO::PARAM_INT);
+            $payStmt->bindValue(':tx', $tx === '' ? null : $tx, $tx === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $payStmt->execute();
             $paymentId = $isPgsql ? (int)$payStmt->fetchColumn() : (int)$db->lastInsertId();
 
             // 2. Create order record (COD -> status 2 Baking; GCash/Bank -> status 1 Pending)
             $orderStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod']) ? 2 : 1;
-            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, created_at)
-                       VALUES (:order_number, :user_id, :address_id, :status, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, CURRENT_TIMESTAMP)";
+            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, discount_id, created_at)
+                       VALUES (:order_number, :user_id, :address_id, :status, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, :discount_id, CURRENT_TIMESTAMP)";
             if ($isPgsql) {
                 $ordSql .= " RETURNING id";
             }
@@ -468,6 +545,7 @@ class Order extends Model {
             $ordStmt->bindValue(':total_amount', $totalAmount);
             $ordStmt->bindValue(':payment_id', $paymentId, PDO::PARAM_INT);
             $ordStmt->bindValue(':customer_note', $orderCustomerNote === '' ? null : $orderCustomerNote, $orderCustomerNote === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $ordStmt->bindValue(':discount_id', $discountId, $discountId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
             $ordStmt->execute();
             $orderId = $isPgsql ? (int)$ordStmt->fetchColumn() : (int)$db->lastInsertId();
 
@@ -515,9 +593,10 @@ class Order extends Model {
         int $addressId,
         array $items,
         string $preorderDeadline,
-        int $paymentTypeId = 1,
-        float $deliveryFee = 0.00,
-        ?string $customerNote = null
+        int $paymentTypeId = 2,
+        float $deliveryFee = 40.00,
+        ?string $customerNote = null,
+        ?string $discountCode = null
     ): array {
         $db = $this->getDb();
         $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
@@ -565,7 +644,33 @@ class Order extends Model {
                 return ['success' => false, 'error' => 'Minimum pre-order amount is ₱100.00.'];
             }
 
-            $totalAmount = round($subtotal + $deliveryFee, 2);
+            $discountId = null;
+            $discountAmount = 0.0;
+            $cleanCode = strtoupper(trim((string)($discountCode ?? '')));
+            if ($cleanCode !== '') {
+                $discRow = (new DiscountCode())->findByCode($cleanCode);
+                if (!$discRow || empty($discRow['is_active'])) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Promo code '{$cleanCode}' is invalid or inactive."];
+                }
+                if ((int)($discRow['use_count'] ?? 0) <= 0) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Promo code '{$cleanCode}' has reached its maximum uses."];
+                }
+                $discountId = (int)$discRow['id'];
+                $decDisc = $db->prepare(
+                    "UPDATE discount_codes SET use_count = use_count - 1 WHERE id = :id AND is_active = TRUE AND use_count > 0"
+                );
+                $decDisc->execute([':id' => $discountId]);
+                if ($decDisc->rowCount() !== 1) {
+                    $db->rollBack();
+                    return ['success' => false, 'error' => "Promo code '{$cleanCode}' has reached its maximum uses."];
+                }
+                $discountAmount = round($subtotal * ((float)$discRow['discount'] / 100.0), 2);
+            }
+
+            $discountedSubtotal = max(0.0, round($subtotal - $discountAmount, 2));
+            $totalAmount = round($discountedSubtotal + $deliveryFee, 2);
             $orderNumber = 'HB-PO-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
             $note = trim((string)($customerNote ?? ''));
 
@@ -585,8 +690,8 @@ class Order extends Model {
             $paymentId = $isPgsql ? (int)$payStmt->fetchColumn() : (int)$db->lastInsertId();
 
             // 2. Order record (status = 1 Pending, is_preorder = true, preorder_deadline = :deadline)
-            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, is_preorder, preorder_deadline, created_at)
-                       VALUES (:order_number, :user_id, :address_id, 1, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, TRUE, :preorder_deadline, CURRENT_TIMESTAMP)";
+            $ordSql = "INSERT INTO orders (order_number, user_id, address_id, status, subtotal, delivery_fee, total_amount, payment_id, customer_note, discount_id, is_preorder, preorder_deadline, created_at)
+                       VALUES (:order_number, :user_id, :address_id, 1, :subtotal, :delivery_fee, :total_amount, :payment_id, :customer_note, :discount_id, TRUE, :preorder_deadline, CURRENT_TIMESTAMP)";
             if ($isPgsql) {
                 $ordSql .= " RETURNING id";
             }
@@ -599,6 +704,7 @@ class Order extends Model {
             $ordStmt->bindValue(':total_amount', $totalAmount);
             $ordStmt->bindValue(':payment_id', $paymentId, PDO::PARAM_INT);
             $ordStmt->bindValue(':customer_note', $note === '' ? null : $note, $note === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $ordStmt->bindValue(':discount_id', $discountId, $discountId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
             $ordStmt->bindValue(':preorder_deadline', $preorderDeadline);
             $ordStmt->execute();
             $orderId = $isPgsql ? (int)$ordStmt->fetchColumn() : (int)$db->lastInsertId();
@@ -636,15 +742,19 @@ class Order extends Model {
     public function findByUser(int|string $userId): array {
         $sql = "SELECT o.*, os.status AS status_name,
                        pt.type AS payment_type_name,
+                       pay.payment_type AS payment_type_id,
                        pay.payment_status AS payment_status_id,
                        pay.transaction_number,
                        ps.status_type AS payment_status_name,
+                       dc.code AS discount_code,
+                       dc.discount AS discount_percent,
                        ad.recipient_name, ad.street_address, ad.barangay, ad.city
                 FROM orders o
                 LEFT JOIN order_status os ON o.status = os.id
                 LEFT JOIN payments pay ON o.payment_id = pay.id
                 LEFT JOIN payment_types pt ON pay.payment_type = pt.id
                 LEFT JOIN payment_statuses ps ON pay.payment_status = ps.id
+                LEFT JOIN discount_codes dc ON o.discount_id = dc.id
                 LEFT JOIN user_address_details ad ON o.address_id = ad.id
                 WHERE o.user_id = :user_id
                 ORDER BY o.created_at DESC, o.id DESC";
@@ -728,7 +838,8 @@ class Order extends Model {
     }
 
     /**
-     * Record GCash reference number and mark payment as Paid (2) for an accepted pre-order.
+     * Record GCash reference number for any pending GCash order (regular or accepted pre-order).
+     * Keeps payment_status = 3 (Pending) until verified by Baker/Admin.
      */
     public function submitGcashPayment(int $orderId, int $userId, string $transactionNumber): bool {
         $db = $this->getDb();
@@ -741,15 +852,20 @@ class Order extends Model {
             $db->beginTransaction();
 
             $stmt = $db->prepare(
-                "SELECT id, payment_id, is_preorder, preorder_accepted
-                 FROM orders
-                 WHERE id = :id AND user_id = :user_id
+                "SELECT o.id, o.payment_id, o.is_preorder, o.preorder_accepted, p.payment_type
+                 FROM orders o
+                 INNER JOIN payments p ON o.payment_id = p.id
+                 WHERE o.id = :id AND o.user_id = :user_id
                  LIMIT 1"
             );
             $stmt->execute([':id' => $orderId, ':user_id' => $userId]);
             $order = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            if (!$order || empty($order['is_preorder']) || empty($order['preorder_accepted']) || empty($order['payment_id'])) {
+            if (!$order || (int)($order['payment_type'] ?? 0) !== self::PAYMENT_TYPES['gcash'] || empty($order['payment_id'])) {
+                $db->rollBack();
+                return false;
+            }
+            if (!empty($order['is_preorder']) && empty($order['preorder_accepted'])) {
                 $db->rollBack();
                 return false;
             }
@@ -757,14 +873,18 @@ class Order extends Model {
             $upd = $db->prepare(
                 "UPDATE payments
                  SET transaction_number = :tx,
-                     payment_status = 2,
-                     completed_at = CURRENT_TIMESTAMP
+                     payment_status = 3
                  WHERE id = :payment_id"
             );
             $upd->execute([
                 ':tx'         => $tx,
                 ':payment_id' => (int)$order['payment_id'],
             ]);
+
+            $clearReason = $db->prepare(
+                "UPDATE orders SET decline_reason = NULL WHERE id = :id"
+            );
+            $clearReason->execute([':id' => $orderId]);
 
             $db->commit();
             return true;
@@ -773,6 +893,79 @@ class Order extends Model {
                 $db->rollBack();
             }
             error_log("Error submitting GCash payment for order {$orderId}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Baker/Admin verifies a GCash payment (sets payment_status = 2 Paid).
+     */
+    public function verifyPayment(int $orderId): bool {
+        $db = $this->getDb();
+        try {
+            $db->beginTransaction();
+            $stmt = $db->prepare(
+                "UPDATE payments
+                 SET payment_status = 2,
+                     completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
+                 WHERE id = (SELECT payment_id FROM orders WHERE id = :order_id LIMIT 1)
+                   AND payment_type = 2
+                   AND payment_status = 3"
+            );
+            $stmt->execute([':order_id' => $orderId]);
+            $ok = $stmt->rowCount() > 0;
+
+            $clear = $db->prepare("UPDATE orders SET decline_reason = NULL WHERE id = :order_id");
+            $clear->execute([':order_id' => $orderId]);
+
+            $db->commit();
+            return $ok;
+        } catch (PDOException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Error verifying payment for order {$orderId}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Baker/Admin declines a submitted GCash payment with a reason so the customer can retry.
+     */
+    public function declinePayment(int $orderId, ?string $reason = null): bool {
+        $db = $this->getDb();
+        $cleanReason = trim((string)($reason ?? ''));
+        if ($cleanReason === '') {
+            $cleanReason = 'GCash reference could not be verified. Please double-check and submit again.';
+        }
+
+        try {
+            $db->beginTransaction();
+            $stmt = $db->prepare(
+                "UPDATE payments
+                 SET transaction_number = NULL,
+                     payment_status = 3
+                 WHERE id = (SELECT payment_id FROM orders WHERE id = :order_id LIMIT 1)"
+            );
+            $stmt->execute([':order_id' => $orderId]);
+
+            $updOrder = $db->prepare(
+                "UPDATE orders
+                 SET decline_reason = :reason
+                 WHERE id = :order_id"
+            );
+            $updOrder->execute([
+                ':reason'   => $cleanReason,
+                ':order_id' => $orderId,
+            ]);
+
+            $db->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Error declining payment for order {$orderId}: " . $e->getMessage());
             return false;
         }
     }

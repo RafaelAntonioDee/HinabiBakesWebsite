@@ -167,6 +167,41 @@
                             </div>
                         </div>
                     <?php endif; ?>
+
+                    <!-- Payment & Total Details -->
+                    <?php
+                        $pTypeId = (int)($order['payment_type_id'] ?? 0);
+                        $pStatusId = (int)($order['payment_status_id'] ?? 3);
+                        $isGcash = ($pTypeId === 2);
+                        $isPaymentPending = ($pStatusId === 3);
+                    ?>
+                    <div class="mb-3 p-3 rounded-xl <?= $isGcash ? 'bg-sky-50/70 border border-sky-200' : 'bg-stone-50 border border-stone-200' ?> text-xs space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-stone-600">Total Price</span>
+                            <span class="font-extrabold text-amber-900 text-sm">
+                                ₱<?= number_format((float)($order['total_amount'] ?? 0), 2) ?>
+                                <?php if (!empty($order['discount_code'])): ?>
+                                    <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800"><?= e($order['discount_code']) ?></span>
+                                <?php endif; ?>
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-stone-600">Payment</span>
+                            <span class="font-bold <?= $pStatusId === 2 ? 'text-emerald-700' : ($isGcash && $isPaymentPending ? 'text-sky-800' : 'text-stone-700') ?>">
+                                <?= e($order['payment_type_name'] ?? 'N/A') ?> · <?= e($order['payment_status_name'] ?? 'Pending') ?>
+                            </span>
+                        </div>
+                        <?php if ($isGcash): ?>
+                            <div class="flex items-center justify-between gap-2 pt-1 border-t border-sky-200/70">
+                                <span class="text-sky-900 font-semibold">GCash Tx No.</span>
+                                <?php if (!empty($order['transaction_number'])): ?>
+                                    <span class="font-mono font-bold text-sky-950"><?= e($order['transaction_number']) ?></span>
+                                <?php else: ?>
+                                    <span class="italic text-amber-700">Not submitted yet</span>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
                 </div>
 
                 <!-- Workflow Progression -->
@@ -199,19 +234,19 @@
                         <div class="flex-grow">
                             <?php if ($st === 1): ?>
                                 <input type="hidden" name="status_id" value="2">
-                                <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <button type="button" onclick="confirmBakerStatusChange(this, 'Baking / In Oven')" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.362 5.214A8.252 8.252 0 0112 21 8.25 8.25 0 016.038 7.048A8.287 8.287 0 009 9.6a8.983 8.983 0 013.361-6.867 8.21 8.21 0 003 2.48z"/></svg>
                                     Put In Oven / Start Baking
                                 </button>
                             <?php elseif ($st === 2): ?>
                                 <input type="hidden" name="status_id" value="3">
-                                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <button type="button" onclick="confirmBakerStatusChange(this, 'Ready for Delivery')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5"/></svg>
                                     Done &rarr; Mark Ready for Delivery
                                 </button>
                             <?php elseif ($st === 3): ?>
                                 <input type="hidden" name="status_id" value="4">
-                                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <button type="button" onclick="confirmBakerStatusChange(this, 'Completed')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     Dispatched / Mark Completed
                                 </button>
@@ -222,16 +257,13 @@
                                 </div>
                             <?php endif; ?>
                         </div>
-                        <!-- Manual Override -->
-                        <select onchange="$(this.form).trigger('submit')" name="status_id"
-                                class="text-xs bg-stone-100 border border-stone-300 rounded-lg px-2 py-2 text-stone-700 focus:outline-none focus:ring-1 focus:ring-amber-700">
-                            <option value="" disabled selected>Change Status...</option>
-                            <?php foreach ($statuses as $stat): ?>
-                                <option value="<?= (int)$stat['id'] ?>" <?= ($st === (int)$stat['id']) ? 'disabled' : '' ?>>
-                                    &rarr; <?= e($stat['status']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <?php if ($st === 1 && $isGcash && $isPaymentPending): ?>
+                            <button type="button"
+                                    onclick="openDeclinePaymentModal(<?= (int)$order['id'] ?>, '<?= e(addslashes($order['order_number'] ?: ('#' . $order['id']))) ?>')"
+                                    class="bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold py-2.5 px-4 rounded-xl text-xs transition cursor-pointer">
+                                Decline
+                            </button>
+                        <?php endif; ?>
                     </form>
                     <?php endif; ?>
                 </div>
@@ -240,28 +272,33 @@
     </div>
 <?php endif; ?>
 
-<!-- In-Page Decline Pre-Order Modal -->
+<!-- In-Page Decline Pre-Order / Payment Modal -->
 <div id="declinePreOrderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
     <div class="bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-md w-full p-6 space-y-4">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-            <h3 class="text-base font-bold text-stone-900">Decline Pre-Order <span id="declineModalOrderLabel" class="font-mono text-rose-700"></span></h3>
+            <h3 class="text-base font-bold text-stone-900"><span id="declineModalTitle">Decline Pre-Order</span> <span id="declineModalOrderLabel" class="font-mono text-rose-700"></span></h3>
             <button type="button" onclick="closeDeclinePreOrderModal()" class="text-stone-400 hover:text-stone-600 text-xl leading-none cursor-pointer">&times;</button>
         </div>
-        <form action="<?= url('/baker/orders/decline-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="space-y-3">
+        <form id="declineModalForm" action="<?= url('/baker/orders/decline-preorder') ?>" method="POST" data-ajax="true" data-alert-target="#portal-ajax-alert" class="space-y-3">
             <div data-ajax-alert class="hidden"></div>
             <input type="hidden" name="order_id" id="declineModalOrderId" value="0">
             <div>
                 <label class="block text-xs font-semibold text-stone-600 uppercase mb-1.5">Quick Reasons</label>
-                <div class="flex flex-wrap gap-1.5">
+                <div id="declinePreorderReasons" class="flex flex-wrap gap-1.5">
                     <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Date/time fully booked</button>
                     <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Schedule unavailable</button>
                     <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Insufficient ingredients</button>
+                </div>
+                <div id="declinePaymentReasons" class="hidden flex flex-wrap gap-1.5">
+                    <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Reference number not found</button>
+                    <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Amount sent does not match total</button>
+                    <button type="button" onclick="document.getElementById('declineModalReason').value = this.textContent.trim()" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-700 hover:text-rose-700 text-[11px] font-medium transition cursor-pointer">Invalid GCash reference number</button>
                 </div>
             </div>
             <div>
                 <label for="declineModalReason" class="block text-xs font-semibold text-stone-600 uppercase mb-1">Reason for Customer (Optional)</label>
                 <textarea id="declineModalReason" name="decline_reason" rows="3" maxlength="300"
-                          placeholder="Let the customer know why this pre-order was declined..."
+                          placeholder="Let the customer know why this was declined..."
                           class="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-600 resize-none"></textarea>
             </div>
             <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
@@ -277,7 +314,33 @@
 </div>
 
 <script>
+function confirmBakerStatusChange(btn, nextLabel) {
+    const form = btn && btn.form;
+    if (!form) return;
+    const msg = 'Are you sure you want to change this order status to "' + nextLabel + '"?';
+    if (window.showConfirmModal) {
+        window.showConfirmModal(msg, function() {
+            $(form).trigger('submit');
+        }, 'Yes, Update Status');
+    } else {
+        $(form).trigger('submit');
+    }
+}
 function openDeclinePreOrderModal(orderId, label) {
+    document.getElementById('declineModalTitle').textContent = 'Decline Pre-Order';
+    document.getElementById('declineModalForm').action = '<?= url('/baker/orders/decline-preorder') ?>';
+    document.getElementById('declinePreorderReasons').classList.remove('hidden');
+    document.getElementById('declinePaymentReasons').classList.add('hidden');
+    document.getElementById('declineModalOrderId').value = orderId;
+    document.getElementById('declineModalOrderLabel').textContent = label || ('#' + orderId);
+    document.getElementById('declineModalReason').value = '';
+    document.getElementById('declinePreOrderModal').classList.remove('hidden');
+}
+function openDeclinePaymentModal(orderId, label) {
+    document.getElementById('declineModalTitle').textContent = 'Decline GCash Payment';
+    document.getElementById('declineModalForm').action = '<?= url('/baker/orders/decline-payment') ?>';
+    document.getElementById('declinePreorderReasons').classList.add('hidden');
+    document.getElementById('declinePaymentReasons').classList.remove('hidden');
     document.getElementById('declineModalOrderId').value = orderId;
     document.getElementById('declineModalOrderLabel').textContent = label || ('#' + orderId);
     document.getElementById('declineModalReason').value = '';
