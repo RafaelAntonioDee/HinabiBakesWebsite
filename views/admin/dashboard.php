@@ -36,6 +36,8 @@
     </div>
 </div>
 
+<!-- Live-Updating Admin Dashboard Wrapper -->
+<div id="adminDashboardLiveWrap">
 <!-- Analytics Period Filter -->
 <?php
     $revenuePeriod = $revenuePeriod ?? 'all';
@@ -232,6 +234,7 @@
         </div>
     </div>
 </div>
+</div>
 
 <!-- GCash Payment QR Code Modal -->
 <?php $currentQrUrl = gcashQrUrl(); ?>
@@ -240,7 +243,7 @@
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
             <div class="flex items-center gap-2">
                 <h3 class="text-base font-bold text-stone-900">GCash Payment QR Code</h3>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider <?= $currentQrUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' ?>">
+                <span id="adminQrStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider <?= $currentQrUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' ?>">
                     <?= $currentQrUrl ? 'Custom QR Active' : 'Placeholder' ?>
                 </span>
             </div>
@@ -248,7 +251,7 @@
         </div>
 
         <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-4 text-center">
-            <div class="w-56 h-56 mx-auto rounded-xl border border-sky-200 bg-white p-2.5 flex items-center justify-center overflow-hidden shadow-sm">
+            <div id="adminQrPreviewWrap" class="w-56 h-56 mx-auto rounded-xl border border-sky-200 bg-white p-2.5 flex items-center justify-center overflow-hidden shadow-sm">
                 <?php if ($currentQrUrl): ?>
                     <img src="<?= e($currentQrUrl) ?>" alt="Current GCash QR" class="w-full h-full object-contain rounded-lg">
                 <?php else: ?>
@@ -271,7 +274,8 @@
             <p class="text-[11px] text-stone-500 mt-2">Shown to customers on Checkout and My Orders (PNG, JPG, or WEBP, max 5 MB).</p>
         </div>
 
-        <form action="<?= url('/admin/qr/upload') ?>" method="POST" enctype="multipart/form-data" class="space-y-4">
+        <form id="adminQrForm" action="<?= url('/admin/qr/upload') ?>" method="POST" enctype="multipart/form-data" data-ajax="true" class="space-y-4">
+            <div data-ajax-alert class="hidden"></div>
             <div>
                 <label for="adminQrFileInput" class="block text-xs font-semibold text-stone-600 uppercase mb-1.5">Upload New QR Image</label>
                 <input type="file" id="adminQrFileInput" name="qr_image" accept="image/png,image/jpeg,image/webp" required
@@ -317,7 +321,8 @@
 
         <div id="storeLocationMap" class="w-full h-64 rounded-xl border border-stone-200 overflow-hidden bg-stone-100"></div>
 
-        <form action="<?= url('/admin/store-location/save') ?>" method="POST" class="space-y-3">
+        <form id="adminStoreLocationForm" action="<?= url('/admin/store-location/save') ?>" method="POST" data-ajax="true" class="space-y-3">
+            <div data-ajax-alert class="hidden"></div>
             <input type="hidden" name="latitude" id="storeLatInput" value="<?= e($currentStoreLoc['latitude']) ?>">
             <input type="hidden" name="longitude" id="storeLngInput" value="<?= e($currentStoreLoc['longitude']) ?>">
 
@@ -424,6 +429,61 @@ function searchStoreLocation() {
             if (window.showNotification) window.showNotification('Could not search OpenStreetMap.', 'error');
         });
 }
+
+$(document).on('ajax:success', '#adminQrForm', function(e, res) {
+    if (res && res.url) {
+        $('#adminQrPreviewWrap').html($('<img>', {
+            src: res.url,
+            alt: 'Current GCash QR',
+            class: 'w-full h-full object-contain rounded-lg'
+        }));
+        $('#adminQrStatusBadge')
+            .removeClass('bg-amber-100 text-amber-800')
+            .addClass('bg-emerald-100 text-emerald-800')
+            .text('Custom QR Active');
+    }
+    this.reset();
+    document.getElementById('adminQrModal').classList.add('hidden');
+    if (window.showNotification && res && res.message) {
+        window.showNotification(res.message, 'success');
+    }
+});
+
+$(document).on('ajax:success', '#adminStoreLocationForm', function(e, res) {
+    closeStoreLocationModal();
+    if (window.showNotification && res && res.message) {
+        window.showNotification(res.message, 'success');
+    }
+});
+
+function refreshAdminDashboardLive() {
+    if (document.hidden) return;
+    if (!$('#adminQrModal').hasClass('hidden')) return;
+    if (!$('#adminStoreLocationModal').hasClass('hidden')) return;
+    $.ajax({
+        url: window.location.href,
+        method: 'GET',
+        dataType: 'html',
+        cache: false,
+        success: function(html) {
+            const parsed = $('<div>').html(html);
+            const $nextWrap = parsed.find('#adminDashboardLiveWrap');
+            if (!$nextWrap.length) return;
+            const nextHtml = $nextWrap.html();
+            const $currentWrap = $('#adminDashboardLiveWrap');
+            if ($currentWrap.html() !== nextHtml) {
+                $currentWrap.html(nextHtml);
+            }
+        }
+    });
+}
+
+$(document).ready(function() {
+    setInterval(refreshAdminDashboardLive, 10000);
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) refreshAdminDashboardLive();
+    });
+});
 </script>
 
 <?php require_once dirname(__DIR__) . '/layouts/admin_footer.php'; ?>

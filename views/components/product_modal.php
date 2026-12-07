@@ -286,7 +286,7 @@
                 </div>
 
                 <!-- Review Submission Section -->
-                <template x-if="isLoggedIn">
+                <template x-if="isLoggedIn && hasOrdered">
                     <div class="mt-auto pt-4 border-t border-amber-200/60 space-y-3 flex-shrink-0">
                         <div class="flex items-center justify-between">
                             <div>
@@ -343,6 +343,16 @@
                     </div>
                 </template>
 
+                <!-- Order Required Prompt for Logged-in Users Without Orders -->
+                <template x-if="isLoggedIn && !hasOrdered">
+                    <div class="mt-auto pt-4 border-t border-amber-200/60 flex-shrink-0">
+                        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-center space-y-1.5">
+                            <div class="text-xs font-bold text-amber-950">Order Required to Review</div>
+                            <p class="text-xs text-stone-600">Place your first order with our bakery to leave a rating and review.</p>
+                        </div>
+                    </div>
+                </template>
+
                 <!-- Sign-in Prompt for Guests -->
                 <template x-if="!isLoggedIn">
                     <div class="mt-auto pt-4 border-t border-amber-200/60 flex-shrink-0">
@@ -383,6 +393,7 @@ function productCatalog() {
         loggedInUser: <?= json_encode($sessionUser) ?>,
         loggedInUserId: <?= json_encode($sessionUserId) ?>,
         isLoggedIn: <?= json_encode($isLoggedIn) ?>,
+        hasOrdered: <?= !empty($hasOrdered) ? 'true' : 'false' ?>,
         reviewComment: '',
         reviewSubmitted: false,
         isSubmitting: false,

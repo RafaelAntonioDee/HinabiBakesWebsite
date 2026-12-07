@@ -161,6 +161,24 @@ class ProductReview extends Model {
     }
 
     /**
+     * Check whether a user has placed at least one non-cancelled order.
+     */
+    public function hasUserOrdered(int $userId): bool {
+        if ($userId <= 0) {
+            return false;
+        }
+        try {
+            $stmt = $this->getDb()->prepare(
+                "SELECT 1 FROM orders WHERE user_id = :user_id AND status != 5 LIMIT 1"
+            );
+            $stmt->execute([':user_id' => $userId]);
+            return (bool)$stmt->fetchColumn();
+        } catch (PDOException $e) {
+            return false;
+        }
+    }
+
+    /**
      * Save or update a review
      */
     public function saveReview(int $productId, ?int $userId, int $rating, string $comment): bool {

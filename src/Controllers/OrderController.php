@@ -97,9 +97,17 @@ class OrderController extends Controller {
         $cancelled = $orderModel->cancel($orderId, $userId);
 
         if ($cancelled) {
-            flash('success', 'Pending order #' . (int)$orderId . ' has been cancelled.');
+            $msg = 'Pending order #' . (int)$orderId . ' has been cancelled.';
+            if ($this->isAjax()) {
+                $this->json(['success' => true, 'message' => $msg, 'order_id' => (int)$orderId]);
+            }
+            flash('success', $msg);
         } else {
-            flash('error', 'Could not cancel this order. It may have already been processed.');
+            $err = 'Could not cancel this order. It may have already been processed.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 422);
+            }
+            flash('error', $err);
         }
 
         $this->redirect('/orders');

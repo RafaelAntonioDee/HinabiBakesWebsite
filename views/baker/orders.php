@@ -14,6 +14,8 @@
     </a>
 </div>
 
+<!-- Live-Updating Queue Wrapper -->
+<div id="bakerOrdersLiveWrap">
 <!-- Status Filter Tabs -->
 <?php
     $activeQueueCount = (int)($stats['pending_count'] ?? 0)
@@ -271,6 +273,7 @@
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
+</div>
 
 <!-- In-Page Decline Pre-Order / Payment Modal -->
 <div id="declinePreOrderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
@@ -354,11 +357,42 @@ function closeDeclinePreOrderModal() {
 <?php require_once dirname(__DIR__) . '/layouts/baker_footer.php'; ?>
 
 <script>
+function refreshBakerOrdersLive(force) {
+    if (!force) {
+        if (document.hidden) return;
+        if (!$('#declinePreOrderModal').hasClass('hidden')) return;
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+        if ($('#bakerOrdersLiveWrap form').filter(function() { return $(this).data('submitting'); }).length > 0) return;
+    }
+
+    $.ajax({
+        url: window.location.href,
+        method: 'GET',
+        dataType: 'html',
+        cache: false,
+        success: function(html) {
+            const parsed = $('<div>').html(html);
+            const $nextWrap = parsed.find('#bakerOrdersLiveWrap');
+            if (!$nextWrap.length) return;
+            const nextHtml = $nextWrap.html();
+            const $currentWrap = $('#bakerOrdersLiveWrap');
+            if (force || $currentWrap.html() !== nextHtml) {
+                $currentWrap.html(nextHtml);
+            }
+        }
+    });
+}
+
 $(document).ready(function() {
     $(document).on('ajax:success', '.baker-order-status-form', function() {
-        setTimeout(function() {
-            window.location.reload();
-        }, 500);
+        refreshBakerOrdersLive(true);
+    });
+    setInterval(function() {
+        refreshBakerOrdersLive(false);
+    }, 10000);
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) refreshBakerOrdersLive(false);
     });
 });
 </script>

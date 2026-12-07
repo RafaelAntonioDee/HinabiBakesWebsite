@@ -365,7 +365,7 @@ $(document).ready(function() {
         });
     }
 
-    setInterval(pollDashboard, 5000);
+    setInterval(pollDashboard, 10000);
     document.addEventListener('visibilitychange', function() {
         if (!document.hidden) pollDashboard();
     });

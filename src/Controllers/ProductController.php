@@ -16,12 +16,14 @@ class ProductController extends Controller {
         $userId = Session::id();
         $reviewModel = new ProductReview();
         $reviewsData = $reviewModel->getAllReviewsData($userId);
+        $hasOrdered = $userId ? $reviewModel->hasUserOrdered((int)$userId) : false;
 
         $this->view('pages/products', [
             'pageTitle'    => 'Cookies & Cakes Menu - Hinabi Bakes',
             'products'     => $products,
             'categories'   => $categories,
             'reviewsData'  => $reviewsData,
+            'hasOrdered'   => $hasOrdered,
         ]);
     }
 
@@ -49,9 +51,13 @@ class ProductController extends Controller {
             return;
         }
 
-        $userId = Session::id();
+        $userId = (int)Session::id();
 
         $reviewModel = new ProductReview();
+        if (!$reviewModel->hasUserOrdered($userId)) {
+            $this->json(['success' => false, 'error' => 'You can only leave a review after placing an order.'], 403);
+            return;
+        }
         $saved = $reviewModel->saveReview($productId, $userId, $rating, $comment);
 
         if (!$saved) {

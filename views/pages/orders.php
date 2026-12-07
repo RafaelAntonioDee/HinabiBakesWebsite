@@ -128,7 +128,7 @@
                         @click="tab = '<?= e($key) ?>'"
                         :class="tab === '<?= e($key) ?>' ? 'bg-amber-800 text-white' : 'bg-gray-200 text-gray-800 hover:bg-gray-300'"
                         class="order-tab px-6 py-2 rounded-full font-medium transition cursor-pointer shadow-sm flex-shrink-0">
-                    <?= e($tab['label']) ?> (<?= (int)$tabCounts[$key] ?>)
+                    <?= e($tab['label']) ?> (<span data-tab-count="<?= e($key) ?>"><?= (int)$tabCounts[$key] ?></span>)
                 </button>
             <?php endforeach; ?>
         </div>
@@ -139,7 +139,7 @@
             <p class="text-sm text-gray-600 mt-1">Orders with this status will show up here.</p>
         </div>
 
-        <div class="space-y-5">
+        <div id="userOrdersLiveWrap" class="space-y-5">
             <?php foreach ($orders as $order): ?>
                 <?php
                     $statusId    = (int)($order['status'] ?? 1);
@@ -366,10 +366,11 @@
                             <?php endif; ?>
                             <?php if ($statusId === 1): ?>
                                 <?php $isDeclinedBtn = !empty($isDeclinedHeader); ?>
-                                <form action="<?= url('/orders/cancel') ?>" method="POST"
-                                      onsubmit="event.preventDefault(); const f = this; window.showConfirmModal('<?= $isDeclinedBtn ? 'Are you sure you want to remove this declined order?' : 'Are you sure you want to cancel this pending order?' ?>', function() { f.submit(); }, '<?= $isDeclinedBtn ? 'Yes, Remove Order' : 'Yes, Cancel Order' ?>');">
+                                <form action="<?= url('/orders/cancel') ?>" method="POST" data-ajax="true" data-alert-target="#orders-ajax-alert"
+                                      class="cancel-order-form"
+                                      onsubmit="if (!this.dataset.confirmed) { event.preventDefault(); event.stopImmediatePropagation(); const f = this; window.showConfirmModal('<?= $isDeclinedBtn ? 'Are you sure you want to remove this declined order?' : 'Are you sure you want to cancel this pending order?' ?>', function() { f.dataset.confirmed = '1'; $(f).trigger('submit'); }, '<?= $isDeclinedBtn ? 'Yes, Remove Order' : 'Yes, Cancel Order' ?>'); }">
                                     <input type="hidden" name="order_id" value="<?= (int)$order['id'] ?>">
-                                    <button type="submit"
+                                    <button type="submit" data-loading-text="<?= $isDeclinedBtn ? 'Removing...' : 'Cancelling...' ?>"
                                             class="px-4 py-1.5 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition cursor-pointer">
                                         <?= $isDeclinedBtn ? 'Remove Order' : 'Cancel Order' ?>
                                     </button>
@@ -448,3 +449,52 @@
         </div>
     </div>
 </main>
+<script>
+function refreshUserOrdersLive() {
+    if (document.hidden) return;
+    const mainEl = document.querySelector('main[x-data]');
+    if (mainEl && mainEl._x_dataStack && mainEl._x_dataStack[0] && mainEl._x_dataStack[0].gcashModalOpen) return;
+    const confirmModal = document.getElementById('confirm-modal');
+    if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+    if ($('#userOrdersLiveWrap form').filter(function() { return $(this).data('submitting'); }).length > 0) return;
+
+    $.ajax({
+        url: window.location.href,
+        method: 'GET',
+        dataType: 'html',
+        cache: false,
+        success: function(html) {
+            const parsed = $('<div>').html(html);
+            const $nextWrap = parsed.find('#userOrdersLiveWrap');
+            if ($nextWrap.length) {
+                const nextHtml = $nextWrap.html();
+                const $currentWrap = $('#userOrdersLiveWrap');
+                if ($currentWrap.html() !== nextHtml) {
+                    $currentWrap.html(nextHtml);
+                }
+            }
+            parsed.find('[data-tab-count]').each(function() {
+                const key = $(this).attr('data-tab-count');
+                $('[data-tab-count="' + key + '"]').text($(this).text());
+            });
+        }
+    });
+}
+
+$(document).ready(function() {
+    setInterval(refreshUserOrdersLive, 15000);
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) refreshUserOrdersLive();
+    });
+});
+
+$(document).on('ajax:success', '.cancel-order-form', function(e, res) {
+    const $card = $(this).closest('.bg-white.rounded-xl');
+    if (window.showNotification && res && res.message) {
+        window.showNotification(res.message, 'success');
+    }
+    $card.fadeOut(250, function() {
+        $(this).remove();
+    });
+});
+</script>

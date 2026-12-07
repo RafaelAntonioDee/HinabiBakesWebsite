@@ -793,7 +793,11 @@ class AdminController extends Controller {
             file_put_contents($storageDir . '/gcash_qr_url.txt', $qrPublicUrl);
 
             $this->auditLog->log('Updated GCash QR', 'system', null, 'Uploaded new GCash QR code to Supabase bucket (' . $ext . ')');
-            flash('success', 'GCash QR code uploaded to Supabase bucket!');
+            $msg = 'GCash QR code uploaded to Supabase bucket!';
+            if ($this->isAjax()) {
+                $this->json(['success' => true, 'message' => $msg, 'url' => $qrPublicUrl]);
+            }
+            flash('success', $msg);
             $this->redirect('/admin');
             return;
         }
@@ -821,7 +825,11 @@ class AdminController extends Controller {
         }
 
         $this->auditLog->log('Updated GCash QR', 'system', null, 'Uploaded new GCash QR code image locally (' . $ext . ')');
-        flash('success', 'GCash QR code updated successfully!');
+        $msg = 'GCash QR code updated successfully!';
+        if ($this->isAjax()) {
+            $this->json(['success' => true, 'message' => $msg, 'url' => gcashQrUrl()]);
+        }
+        flash('success', $msg);
         $this->redirect('/admin');
     }
 
@@ -834,14 +842,22 @@ class AdminController extends Controller {
         $address = trim((string)($_POST['address'] ?? ''));
 
         if ($lat === null || $lng === null || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
-            flash('error', 'Please pin a valid store location on the map.');
+            $err = 'Please pin a valid store location on the map.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 422);
+            }
+            flash('error', $err);
             $this->redirect('/admin');
             return;
         }
 
         $storageDir = dirname(__DIR__, 2) . '/storage';
         if (!is_dir($storageDir) && !mkdir($storageDir, 0775, true)) {
-            flash('error', 'Could not create storage directory.');
+            $err = 'Could not create storage directory.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
             $this->redirect('/admin');
             return;
         }
@@ -852,13 +868,21 @@ class AdminController extends Controller {
             'address'   => $address !== '' ? $address : 'Custom Store Pin',
         ];
         if (file_put_contents($storageDir . '/store_location.json', json_encode($payload, JSON_PRETTY_PRINT)) === false) {
-            flash('error', 'Failed to save store location.');
+            $err = 'Failed to save store location.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 500);
+            }
+            flash('error', $err);
             $this->redirect('/admin');
             return;
         }
 
         $this->auditLog->log('Updated Store Location', 'system', null, "Updated store pin to {$payload['latitude']}, {$payload['longitude']} ({$payload['address']})");
-        flash('success', 'Store location updated! Delivery fees will now calculate from this pin.');
+        $msg = 'Store location updated! Delivery fees will now calculate from this pin.';
+        if ($this->isAjax()) {
+            $this->json(['success' => true, 'message' => $msg, 'location' => $payload]);
+        }
+        flash('success', $msg);
         $this->redirect('/admin');
     }
 }

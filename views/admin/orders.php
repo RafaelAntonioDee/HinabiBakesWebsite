@@ -24,6 +24,8 @@
     </a>
 </div>
 
+<!-- Live-Updating Admin Orders Wrapper -->
+<div id="adminOrdersLiveWrap">
 <!-- Status Filters -->
 <div class="flex flex-wrap gap-2 mb-6">
     <a href="<?= url('/admin/orders') ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition <?= ($currentFilter === null) ? 'bg-stone-900 text-white' : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200' ?>">
@@ -183,6 +185,7 @@
         </table>
     </div>
 </div>
+</div>
 
 <!-- In-Page Admin Decline Pre-Order / Payment Modal -->
 <div id="adminDeclineModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-sm px-4" role="dialog" aria-modal="true">
@@ -266,6 +269,38 @@ $(document).ready(function() {
             .text(res.status_name);
         $(this).find('select option').prop('disabled', false);
         $(this).find('select option[value="' + res.status_id + '"]').prop('disabled', true);
+    });
+
+    function refreshAdminOrdersLive(force) {
+        if (!force) {
+            if (document.hidden) return;
+            if (!$('#adminDeclineModal').hasClass('hidden')) return;
+            if ($('#adminOrdersLiveWrap select:focus').length > 0) return;
+            if ($('#adminOrdersLiveWrap form').filter(function() { return $(this).data('submitting'); }).length > 0) return;
+        }
+        $.ajax({
+            url: window.location.href,
+            method: 'GET',
+            dataType: 'html',
+            cache: false,
+            success: function(html) {
+                const parsed = $('<div>').html(html);
+                const $nextWrap = parsed.find('#adminOrdersLiveWrap');
+                if (!$nextWrap.length) return;
+                const nextHtml = $nextWrap.html();
+                const $currentWrap = $('#adminOrdersLiveWrap');
+                if (force || $currentWrap.html() !== nextHtml) {
+                    $currentWrap.html(nextHtml);
+                }
+            }
+        });
+    }
+
+    setInterval(function() {
+        refreshAdminOrdersLive(false);
+    }, 10000);
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) refreshAdminOrdersLive(false);
     });
 });
 </script>
