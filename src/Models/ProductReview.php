@@ -14,12 +14,10 @@ class ProductReview extends Model {
     public function getReviews(int $productId): array {
         try {
             $stmt = $this->getDb()->prepare("
-                SELECT pr.id, pr.product_id, pr.user_id, COALESCE(u.full_name, 'Verified Customer') AS name,
-                       pr.rating, pr.comment, pr.created_at
-                FROM product_reviews pr
-                LEFT JOIN users u ON u.id = pr.user_id
-                WHERE pr.product_id = :product_id
-                ORDER BY pr.created_at DESC
+                SELECT id, product_id, user_id, name, rating, comment, created_at
+                FROM product_reviews_v
+                WHERE product_id = :product_id
+                ORDER BY created_at DESC
             ");
             $stmt->execute([':product_id' => $productId]);
             $reviews = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -95,11 +93,9 @@ class ProductReview extends Model {
     public function getAllReviewsData(?int $userId = null): array {
         try {
             $stmt = $this->getDb()->query("
-                SELECT pr.id, pr.product_id, pr.user_id, COALESCE(u.full_name, 'Verified Customer') AS name,
-                       pr.rating, pr.comment, pr.created_at
-                FROM product_reviews pr
-                LEFT JOIN users u ON u.id = pr.user_id
-                ORDER BY pr.created_at DESC
+                SELECT id, product_id, user_id, name, rating, comment, created_at
+                FROM product_reviews_v
+                ORDER BY created_at DESC
             ");
             $allReviews = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
@@ -179,32 +175,24 @@ class ProductReview extends Model {
     }
 
     /**
-     * Save or update a review
+     * Save or update a review via sp_save_product_review (order eligibility guarded by trigger)
      */
     public function saveReview(int $productId, ?int $userId, int $rating, string $comment): bool {
-        $db = $this->getDb();
-        $rating = max(1, min(5, $rating));
-
-        if ($userId !== null) {
-            $chk = $db->prepare("SELECT id FROM product_reviews WHERE product_id = ? AND user_id = ? LIMIT 1");
-            $chk->execute([$productId, $userId]);
-            $existingId = $chk->fetchColumn();
-
-            if ($existingId) {
-                $stmt = $db->prepare("
-                    UPDATE product_reviews 
-                    SET rating = ?, comment = ?, updated_at = NOW()
-                    WHERE id = ?
-                ");
-                return $stmt->execute([$rating, $comment, $existingId]);
-            }
+        try {
+            $stmt = $this->getDb()->prepare(
+                "CALL sproc_save_review(:product_id, :user_id, CAST(:rating AS SMALLINT), :comment, NULL)"
+            );
+            $stmt->bindValue(':product_id', $productId, PDO::PARAM_INT);
+            $stmt->bindValue(':user_id', $userId, $userId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+            $stmt->bindValue(':rating', max(1, min(5, $rating)), PDO::PARAM_INT);
+            $stmt->bindValue(':comment', $comment);
+            $stmt->execute();
+            return $this->readSprocStatus($stmt);
+        } catch (PDOException $e) {
+            $this->extractDbErrorMessage($e, 'Failed to save review.');
+            error_log('ProductReview save failed: ' . $e->getMessage());
+            return false;
         }
-
-        $stmt = $db->prepare("
-            INSERT INTO product_reviews (product_id, user_id, rating, comment, created_at, updated_at)
-            VALUES (?, ?, ?, ?, NOW(), NOW())
-        ");
-        return $stmt->execute([$productId, $userId, $rating, $comment]);
     }
 
     /**

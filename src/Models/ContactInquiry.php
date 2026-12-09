@@ -3,27 +3,29 @@
 namespace App\Models;
 
 use App\Core\Model;
+use PDO;
 use PDOException;
 
 class ContactInquiry extends Model {
     /**
-     * Store a new contact message
+     * Store a new contact message for a logged-in user
      */
-    public function create(string $name, string $email, string $message): bool {
-        $stmt = $this->getDb()->prepare("INSERT INTO contact_inquiries (name, email, message) VALUES (:name, :email, :message)");
-        return $stmt->execute([
-            ':name'    => $name,
-            ':email'   => $email,
-            ':message' => $message,
-        ]);
+    public function create(int $userId, string $name, string $email, string $message): bool {
+        $stmt = $this->getDb()->prepare("CALL sproc_insert_inquiry(:user_id, :name, :email, :message, NULL)");
+        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->bindValue(':name', $name);
+        $stmt->bindValue(':email', $email);
+        $stmt->bindValue(':message', $message);
+        $stmt->execute();
+        return $this->readSprocStatus($stmt);
     }
 
     /**
-     * Get all contact inquiries
+     * Get all contact inquiries from contact_inquiries_v
      */
     public function getAll(int $limit = 50): array {
         try {
-            $stmt = $this->getDb()->query("SELECT * FROM contact_inquiries ORDER BY id DESC LIMIT " . (int)$limit);
+            $stmt = $this->getDb()->query("SELECT * FROM contact_inquiries_v ORDER BY id DESC LIMIT " . (int)$limit);
             return $stmt->fetchAll() ?: [];
         } catch (PDOException $e) {
             return [];

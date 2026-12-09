@@ -163,43 +163,20 @@ class CheckoutController extends Controller {
         $discountCode = trim((string)($_POST['discount_code'] ?? ''));
         $transactionNumber = trim((string)($_POST['transaction_number'] ?? ''));
 
-        $discountAmount = 0.0;
-        if ($discountCode !== '') {
-            $discRow = (new DiscountCode())->findByCode($discountCode);
-            if (!$discRow || empty($discRow['is_active'])) {
-                $err = "Promo code '{$discountCode}' is invalid or inactive.";
-                if ($this->isAjax()) {
-                    $this->json(['success' => false, 'message' => $err], 422);
-                }
-                flash('error', $err);
-                $this->redirect('/checkout');
-                return;
-            }
-            if ((int)($discRow['use_count'] ?? 0) <= 0) {
-                $err = "Promo code '{$discountCode}' has reached its maximum uses.";
-                if ($this->isAjax()) {
-                    $this->json(['success' => false, 'message' => $err], 422);
-                }
-                flash('error', $err);
-                $this->redirect('/checkout');
-                return;
-            }
-            $discountAmount = round($totals['subtotal'] * ((float)$discRow['discount'] / 100.0), 2);
-        }
-        $totalAmount = round(max(0.0, $totals['subtotal'] - $discountAmount) + $deliveryFee, 2);
-
         $orderModel = new Order();
         $result = $orderModel->createFromCart($userId, (int)$addressId, $paymentTypeId, $deliveryFee, $customerNote, $discountCode, $transactionNumber);
 
         if (!$result['success']) {
             $err = $result['error'] ?? 'Failed to place order. Please try again.';
             if ($this->isAjax()) {
-                $this->json(['success' => false, 'message' => $err], 500);
+                $this->json(['success' => false, 'message' => $err], 422);
             }
             flash('error', $err);
             $this->redirect('/checkout');
             return;
         }
+
+        $totalAmount = (float)($result['total'] ?? ($totals['subtotal'] + $deliveryFee));
 
         $orderId = (int)$result['order_id'];
         $orderNumber = $result['order_number'] ?? ('#' . $orderId);
@@ -232,14 +209,13 @@ class CheckoutController extends Controller {
             $this->json(['success' => false, 'error' => 'Please enter a promo code.'], 422);
         }
 
-        $disc = (new DiscountCode())->findByCode($code);
-        if (!$disc || empty($disc['is_active'])) {
-            $this->json(['success' => false, 'message' => 'Invalid or inactive promo code.', 'error' => 'Invalid or inactive promo code.'], 404);
-        }
-        if ((int)($disc['use_count'] ?? 0) <= 0) {
-            $this->json(['success' => false, 'message' => 'This promo code has reached its maximum uses.', 'error' => 'This promo code has reached its maximum uses.'], 422);
+        $res = (new DiscountCode())->validateForUse($code);
+        if (!$res['success']) {
+            $msg = $res['error'] ?? 'Invalid or inactive promo code.';
+            $this->json(['success' => false, 'message' => $msg, 'error' => $msg], (int)($res['status'] ?? 422));
         }
 
+        $disc = $res['discount'];
         $this->json([
             'success'          => true,
             'discount_id'      => (int)$disc['id'],

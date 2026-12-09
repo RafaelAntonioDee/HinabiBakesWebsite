@@ -118,44 +118,23 @@ class Address extends Model {
     }
 
     /**
-     * Create a new delivery address for a user (enforces max 3 addresses).
+     * Create a new delivery address via sproc_insert_address (max 3 enforced by before_address_insert trigger).
      *
      * @return array{success: bool, address?: array, error?: string}
      */
     public function createForUser(int|string $userId, array $data): array {
         $db = $this->getDb();
         $userId = (int)$userId;
-
-        $count = $this->countByUserId($userId);
-        if ($count >= self::MAX_ADDRESSES_PER_USER) {
-            return [
-                'success' => false,
-                'error'   => 'You can only save up to ' . self::MAX_ADDRESSES_PER_USER . ' delivery addresses.',
-            ];
-        }
-
         $normalized = $this->normalizeAddressData($db, $userId, $data);
-        $isDefault = ($count === 0) || !empty($data['is_default']);
+        $isDefault = !empty($data['is_default']);
 
         try {
-            $db->beginTransaction();
-
-            if ($isDefault && $count > 0) {
-                $resetStmt = $db->prepare("UPDATE " . self::TABLE . " SET is_default = false WHERE user_id = :user_id");
-                $resetStmt->execute([':user_id' => $userId]);
-            }
-
-            $sql = "INSERT INTO " . self::TABLE . "
-                        (user_id, recipient_name, street_address, barangay, city, postal_code, delivery_notes, latitude, longitude, is_default)
-                    VALUES
-                        (:user_id, :recipient_name, :street_address, :barangay, :city, :postal_code, :delivery_notes, :latitude, :longitude, :is_default)";
-
-            $isPgsql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
-            if ($isPgsql) {
-                $sql .= " RETURNING id, user_id, recipient_name, street_address, barangay, city, postal_code, delivery_notes, latitude, longitude, is_default";
-            }
-
-            $stmt = $db->prepare($sql);
+            $stmt = $db->prepare(
+                "CALL sproc_insert_address(
+                    :user_id, :recipient_name, :street_address, :barangay, :city,
+                    :postal_code, :delivery_notes, :latitude, :longitude, :is_default, NULL, NULL
+                )"
+            );
             $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
             $stmt->bindValue(':recipient_name', $normalized['recipient_name']);
             $stmt->bindValue(':street_address', $normalized['street_address']);
@@ -168,27 +147,22 @@ class Address extends Model {
             $stmt->bindValue(':is_default', $isDefault, PDO::PARAM_BOOL);
             $stmt->execute();
 
-            if ($isPgsql) {
-                $created = $stmt->fetch(PDO::FETCH_ASSOC);
-            } else {
-                $newId = (int)$db->lastInsertId();
-                $created = $this->findByIdForUser($newId, $userId);
+            if (!$this->readSprocStatus($stmt, $row)) {
+                return ['success' => false, 'error' => $this->lastError ?: 'Failed to save address to database.'];
             }
-
-            $db->commit();
+            $newId = (int)($row['new_address_id'] ?? 0);
+            $created = $newId > 0 ? $this->findByIdForUser($newId, $userId) : null;
 
             return [
-                'success' => true,
+                'success' => !empty($created),
                 'address' => $created ?: [],
             ];
-        } catch (\Exception $e) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+        } catch (\Throwable $e) {
+            $errMsg = $this->extractDbErrorMessage($e, 'Failed to save address to database.');
             error_log("Error creating address for user {$userId}: " . $e->getMessage());
             return [
                 'success' => false,
-                'error'   => 'Failed to save address to database.',
+                'error'   => $errMsg,
             ];
         }
     }
@@ -205,7 +179,7 @@ class Address extends Model {
     }
 
     /**
-     * Update an existing delivery address owned by a user.
+     * Update an existing delivery address via sproc_update_address.
      *
      * @return array{success: bool, address?: array, error?: string}
      */
@@ -213,39 +187,23 @@ class Address extends Model {
         $db = $this->getDb();
         $userId = (int)$userId;
         $addressId = (int)$addressId;
-
         $existing = $this->findByIdForUser($addressId, $userId);
         if (!$existing) {
-            return [
-                'success' => false,
-                'error'   => 'Address not found.',
-            ];
+            return ['success' => false, 'error' => 'Address not found.'];
         }
 
         $normalized = $this->normalizeAddressData($db, $userId, $data);
         $makeDefault = array_key_exists('is_default', $data) ? !empty($data['is_default']) : (bool)$existing['is_default'];
 
         try {
-            $db->beginTransaction();
-
-            if ($makeDefault) {
-                $resetStmt = $db->prepare("UPDATE " . self::TABLE . " SET is_default = false WHERE user_id = :user_id AND id != :id");
-                $resetStmt->execute([':user_id' => $userId, ':id' => $addressId]);
-            }
-
-            $sql = "UPDATE " . self::TABLE . "
-                    SET recipient_name = :recipient_name,
-                        street_address = :street_address,
-                        barangay       = :barangay,
-                        city           = :city,
-                        postal_code    = :postal_code,
-                        delivery_notes = :delivery_notes,
-                        latitude       = :latitude,
-                        longitude      = :longitude,
-                        is_default     = :is_default
-                    WHERE id = :id AND user_id = :user_id";
-
-            $stmt = $db->prepare($sql);
+            $stmt = $db->prepare(
+                "CALL sproc_update_address(
+                    :id, :user_id, :recipient_name, :street_address, :barangay, :city,
+                    :postal_code, :delivery_notes, :latitude, :longitude, :is_default, NULL
+                )"
+            );
+            $stmt->bindValue(':id', $addressId, PDO::PARAM_INT);
+            $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
             $stmt->bindValue(':recipient_name', $normalized['recipient_name']);
             $stmt->bindValue(':street_address', $normalized['street_address']);
             $stmt->bindValue(':barangay', $normalized['barangay']);
@@ -255,91 +213,66 @@ class Address extends Model {
             $stmt->bindValue(':latitude', $normalized['latitude'], $normalized['latitude'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $stmt->bindValue(':longitude', $normalized['longitude'], $normalized['longitude'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $stmt->bindValue(':is_default', $makeDefault, PDO::PARAM_BOOL);
-            $stmt->bindValue(':id', $addressId, PDO::PARAM_INT);
-            $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
             $stmt->execute();
 
-            $db->commit();
+            if (!$this->readSprocStatus($stmt)) {
+                return ['success' => false, 'error' => $this->lastError ?: 'Failed to update address.'];
+            }
 
             return [
                 'success' => true,
                 'address' => $this->findByIdForUser($addressId, $userId) ?: [],
             ];
-        } catch (\Exception $e) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+        } catch (\Throwable $e) {
+            $errMsg = $this->extractDbErrorMessage($e, 'Failed to update address.');
             error_log("Error updating address {$addressId} for user {$userId}: " . $e->getMessage());
             return [
                 'success' => false,
-                'error'   => 'Failed to update address.',
+                'error'   => $errMsg,
             ];
         }
     }
 
     /**
-     * Set a specific address as the user's default address.
+     * Set a specific address as default via sproc_set_default_address.
      */
     public function setDefaultForUser(int|string $addressId, int|string $userId): bool {
-        $db = $this->getDb();
-        $userId = (int)$userId;
-        $addressId = (int)$addressId;
-
-        if (!$this->findByIdForUser($addressId, $userId)) {
-            return false;
-        }
-
         try {
-            $db->beginTransaction();
-            $resetStmt = $db->prepare("UPDATE " . self::TABLE . " SET is_default = false WHERE user_id = :user_id");
-            $resetStmt->execute([':user_id' => $userId]);
-
-            $setStmt = $db->prepare("UPDATE " . self::TABLE . " SET is_default = true WHERE id = :id AND user_id = :user_id");
-            $setStmt->execute([':id' => $addressId, ':user_id' => $userId]);
-            $db->commit();
-            return true;
-        } catch (\Exception $e) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+            $stmt = $this->getDb()->prepare("CALL sproc_set_default_address(:id, :user_id, NULL)");
+            $stmt->execute([':id' => (int)$addressId, ':user_id' => (int)$userId]);
+            return $this->readSprocStatus($stmt);
+        } catch (\Throwable $e) {
             error_log("Error setting default address {$addressId} for user {$userId}: " . $e->getMessage());
             return false;
         }
     }
 
     /**
-     * Delete a user's saved address and promote another to default if needed.
+     * Delete a user's saved address via sproc_delete_address.
      */
     public function deleteForUser(int|string $addressId, int|string $userId): bool {
-        $db = $this->getDb();
         $userId = (int)$userId;
         $addressId = (int)$addressId;
-
         $existing = $this->findByIdForUser($addressId, $userId);
         if (!$existing) {
             return false;
         }
 
         try {
-            $db->beginTransaction();
-
-            $stmt = $db->prepare("DELETE FROM " . self::TABLE . " WHERE id = :id AND user_id = :user_id");
+            $stmt = $this->getDb()->prepare("CALL sproc_delete_address(:id, :user_id, NULL)");
             $stmt->execute([':id' => $addressId, ':user_id' => $userId]);
+            if (!$this->readSprocStatus($stmt)) {
+                return false;
+            }
 
             if (!empty($existing['is_default'])) {
                 $next = $this->getByUserId($userId);
                 if ($next) {
-                    $promote = $db->prepare("UPDATE " . self::TABLE . " SET is_default = true WHERE id = :id AND user_id = :user_id");
-                    $promote->execute([':id' => (int)$next['id'], ':user_id' => $userId]);
+                    $this->setDefaultForUser((int)$next['id'], $userId);
                 }
             }
-
-            $db->commit();
             return true;
-        } catch (\Exception $e) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
+        } catch (\Throwable $e) {
             error_log("Error deleting address {$addressId} for user {$userId}: " . $e->getMessage());
             return false;
         }

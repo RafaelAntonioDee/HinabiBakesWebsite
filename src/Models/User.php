@@ -10,15 +10,9 @@ class User extends Model {
      * Find user by email (including role info)
      */
     public function findByEmail(string $email): ?array {
-        $sql = "SELECT u.id, u.full_name, u.email, u.phone_number, u.password, 
-                       COALESCE(u.role, 1) AS role_id, 
-                       COALESCE(r.role_name, 'Customer') AS role_name, 
-                       u.created_at 
-                FROM users u 
-                LEFT JOIN roles r ON u.role = r.id 
-                WHERE LOWER(u.email) = LOWER(:email) 
-                LIMIT 1";
-        $stmt = $this->getDb()->prepare($sql);
+        $stmt = $this->getDb()->prepare(
+            "SELECT * FROM user_profiles_v WHERE LOWER(email) = LOWER(:email) LIMIT 1"
+        );
         $stmt->execute([':email' => trim($email)]);
         $user = $stmt->fetch();
         return $user ?: null;
@@ -28,32 +22,29 @@ class User extends Model {
      * Find user by ID (including role info)
      */
     public function findById(int|string $id): ?array {
-        $sql = "SELECT u.id, u.full_name, u.email, u.phone_number, 
-                       COALESCE(u.role, 1) AS role_id, 
-                       COALESCE(r.role_name, 'Customer') AS role_name, 
-                       u.created_at 
-                FROM users u 
-                LEFT JOIN roles r ON u.role = r.id 
-                WHERE u.id = :id 
-                LIMIT 1";
-        $stmt = $this->getDb()->prepare($sql);
+        $stmt = $this->getDb()->prepare(
+            "SELECT id, full_name, email, phone_number, role_id, role_name, created_at
+             FROM user_profiles_v WHERE id = :id LIMIT 1"
+        );
         $stmt->execute([':id' => (int)$id]);
         $user = $stmt->fetch();
         return $user ?: null;
     }
 
     /**
-     * Create a new user with default Customer role (1)
+     * Create a new user via sp_create_user
      */
     public function create(string $fullName, string $email, string $passwordHash, int $roleId = 1, ?string $phoneNumber = null): bool {
-        $stmt = $this->getDb()->prepare("INSERT INTO users (full_name, email, phone_number, password, role) VALUES (:name, :email, :phone_number, :password, :role)");
-        return $stmt->execute([
-            ':name'         => $fullName,
-            ':email'        => $email,
-            ':phone_number' => $phoneNumber,
-            ':password'     => $passwordHash,
-            ':role'         => $roleId,
-        ]);
+        $stmt = $this->getDb()->prepare(
+            "CALL sproc_create_user(:name, :email, :phone_number, :password, :role, NULL)"
+        );
+        $stmt->bindValue(':name', $fullName);
+        $stmt->bindValue(':email', $email);
+        $stmt->bindValue(':phone_number', $phoneNumber, $phoneNumber === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(':password', $passwordHash);
+        $stmt->bindValue(':role', $roleId, PDO::PARAM_INT);
+        $stmt->execute();
+        return $this->readSprocStatus($stmt);
     }
 
     /**
@@ -84,59 +75,49 @@ class User extends Model {
      * Update a user's full name
      */
     public function updateFullName(int $userId, string $fullName): bool {
-        $stmt = $this->getDb()->prepare("UPDATE users SET full_name = :full_name WHERE id = :id");
-        return $stmt->execute([
-            ':full_name' => trim($fullName),
-            ':id'        => $userId,
-        ]);
+        $stmt = $this->getDb()->prepare("CALL sproc_update_user_name(:id, :val, NULL)");
+        $stmt->execute([':id' => $userId, ':val' => trim($fullName)]);
+        return $this->readSprocStatus($stmt);
     }
 
     /**
      * Update a user's phone number
      */
     public function updatePhoneNumber(int $userId, string $phoneNumber): bool {
-        $stmt = $this->getDb()->prepare("UPDATE users SET phone_number = :phone_number WHERE id = :id");
-        return $stmt->execute([
-            ':phone_number' => trim($phoneNumber),
-            ':id'           => $userId,
-        ]);
+        $stmt = $this->getDb()->prepare("CALL sproc_update_user_phone(:id, :val, NULL)");
+        $stmt->execute([':id' => $userId, ':val' => trim($phoneNumber)]);
+        return $this->readSprocStatus($stmt);
     }
 
     /**
      * Update a user's email address
      */
     public function updateEmail(int $userId, string $email): bool {
-        $stmt = $this->getDb()->prepare("UPDATE users SET email = :email WHERE id = :id");
-        return $stmt->execute([
-            ':email' => trim($email),
-            ':id'    => $userId,
-        ]);
+        $stmt = $this->getDb()->prepare("CALL sproc_update_user_email(:id, :val, NULL)");
+        $stmt->execute([':id' => $userId, ':val' => trim($email)]);
+        return $this->readSprocStatus($stmt);
     }
 
     /**
      * Get all users for admin management with optional search & role filtering
      */
     public function getAllUsers(?string $search = null, ?int $roleFilter = null): array {
-        $sql = "SELECT u.id, u.full_name, u.email, u.phone_number, 
-                       COALESCE(u.role, 1) AS role_id, 
-                       COALESCE(r.role_name, 'Customer') AS role_name, 
-                       u.created_at 
-                FROM users u 
-                LEFT JOIN roles r ON u.role = r.id 
+        $sql = "SELECT id, full_name, email, phone_number, role_id, role_name, created_at
+                FROM user_profiles_v
                 WHERE 1=1";
         $params = [];
 
         if (!empty($search)) {
-            $sql .= " AND (LOWER(u.full_name) LIKE :search OR LOWER(u.email) LIKE :search)";
+            $sql .= " AND (LOWER(full_name) LIKE :search OR LOWER(email) LIKE :search)";
             $params[':search'] = '%' . strtolower(trim($search)) . '%';
         }
 
         if (!empty($roleFilter)) {
-            $sql .= " AND u.role = :role";
+            $sql .= " AND role_id = :role";
             $params[':role'] = (int)$roleFilter;
         }
 
-        $sql .= " ORDER BY u.id DESC";
+        $sql .= " ORDER BY id DESC";
 
         $stmt = $this->getDb()->prepare($sql);
         $stmt->execute($params);
@@ -144,22 +125,24 @@ class User extends Model {
     }
 
     /**
-     * Update user role
+     * Update user role via sp_update_user_role
      */
     public function updateRole(int $userId, int $newRoleId): bool {
-        $stmt = $this->getDb()->prepare("UPDATE users SET role = :role WHERE id = :id");
-        return $stmt->execute([
+        $stmt = $this->getDb()->prepare("CALL sproc_update_user_role(:id, :role, NULL)");
+        $stmt->execute([
             ':role' => $newRoleId,
             ':id'   => $userId,
         ]);
+        return $this->readSprocStatus($stmt);
     }
 
     /**
-     * Delete user by ID
+     * Delete user by ID via sproc_delete_user
      */
     public function delete(int $userId): bool {
-        $stmt = $this->getDb()->prepare("DELETE FROM users WHERE id = :id");
-        return $stmt->execute([':id' => $userId]);
+        $stmt = $this->getDb()->prepare("CALL sproc_delete_user(:id, NULL)");
+        $stmt->execute([':id' => $userId]);
+        return $this->readSprocStatus($stmt);
     }
 
     /**

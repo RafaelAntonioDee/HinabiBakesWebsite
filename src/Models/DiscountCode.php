@@ -45,11 +45,13 @@ class DiscountCode extends Model {
     }
 
     /**
-     * Get all discount codes for Admin management.
+     * Get all discount codes for Admin management (syncing exhausted codes first).
      */
     public function getAll(): array {
         try {
-            $stmt = $this->getDb()->query(
+            $db = $this->getDb();
+            $db->exec("CALL sproc_deactivate_exhausted_discounts()");
+            $stmt = $db->query(
                 "SELECT id, code, discount, is_active, COALESCE(use_count, 0) AS use_count FROM " . self::TABLE . " ORDER BY id DESC"
             );
             return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -71,16 +73,40 @@ class DiscountCode extends Model {
         }
     }
 
+    /**
+     * Validate a discount code via fn_validate_discount_code() stored function.
+     *
+     * @return array{success: bool, discount?: array, error?: string, status?: int}
+     */
+    public function validateForUse(string $code): array {
+        $clean = strtoupper(trim($code));
+        if ($clean === '') {
+            return ['success' => false, 'error' => 'Please enter a promo code.', 'status' => 422];
+        }
+        $row = $this->findByCode($clean);
+        if (!$row) {
+            return ['success' => false, 'error' => 'Invalid or inactive promo code.', 'status' => 404];
+        }
+        if ((int)($row['use_count'] ?? 0) <= 0) {
+            return ['success' => false, 'error' => 'This promo code has reached its maximum uses.', 'status' => 422];
+        }
+        if (empty($row['is_active'])) {
+            return ['success' => false, 'error' => 'Invalid or inactive promo code.', 'status' => 404];
+        }
+        return ['success' => true, 'discount' => $row];
+    }
+
     public function create(string $code, float $discountPercent, int $useCount = 1, bool $isActive = true): bool {
         try {
             $stmt = $this->getDb()->prepare(
-                "INSERT INTO " . self::TABLE . " (code, discount, use_count, is_active) VALUES (:code, :discount, :use_count, :is_active)"
+                "CALL sproc_save_discount_code(NULL, :code, :discount, :use_count, :is_active, NULL)"
             );
             $stmt->bindValue(':code', strtoupper(trim($code)));
             $stmt->bindValue(':discount', round(max(0, min(100, $discountPercent)), 2));
             $stmt->bindValue(':use_count', max(0, $useCount), PDO::PARAM_INT);
             $stmt->bindValue(':is_active', $isActive, PDO::PARAM_BOOL);
-            return $stmt->execute();
+            $stmt->execute();
+            return $this->readSprocStatus($stmt);
         } catch (PDOException $e) {
             error_log('DiscountCode create failed: ' . $e->getMessage());
             return false;
@@ -90,16 +116,15 @@ class DiscountCode extends Model {
     public function update(int $id, string $code, float $discountPercent, int $useCount, bool $isActive): bool {
         try {
             $stmt = $this->getDb()->prepare(
-                "UPDATE " . self::TABLE . "
-                 SET code = :code, discount = :discount, use_count = :use_count, is_active = :is_active
-                 WHERE id = :id"
+                "CALL sproc_save_discount_code(:id, :code, :discount, :use_count, :is_active, NULL)"
             );
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
             $stmt->bindValue(':code', strtoupper(trim($code)));
             $stmt->bindValue(':discount', round(max(0, min(100, $discountPercent)), 2));
             $stmt->bindValue(':use_count', max(0, $useCount), PDO::PARAM_INT);
             $stmt->bindValue(':is_active', $isActive, PDO::PARAM_BOOL);
-            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-            return $stmt->execute();
+            $stmt->execute();
+            return $this->readSprocStatus($stmt);
         } catch (PDOException $e) {
             error_log('DiscountCode update failed: ' . $e->getMessage());
             return false;

@@ -27,8 +27,7 @@ class AuditLog extends Model {
             $name = trim((string)($actorName ?? Session::name() ?? 'System'));
             $role = trim((string)($actorRole ?? Session::roleName() ?? 'System'));
 
-            $sql = "INSERT INTO " . self::TABLE . " (user_id, actor_name, actor_role, action, target_type, target_id, details, created_at)
-                    VALUES (:user_id, :actor_name, :actor_role, :action, :target_type, :target_id, :details, CURRENT_TIMESTAMP)";
+            $sql = "CALL sproc_insert_audit_log(:user_id, :actor_name, :actor_role, :action, :target_type, :target_id, :details)";
             $stmt = $this->getDb()->prepare($sql);
             $stmt->bindValue(':user_id', $uid, $uid === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
             $stmt->bindValue(':actor_name', $name !== '' ? $name : 'System');
@@ -48,9 +47,8 @@ class AuditLog extends Model {
      * Retrieve audit logs with optional role, target type, and search filters.
      */
     public function getLogs(?string $roleFilter = null, ?string $targetFilter = null, ?string $search = null, int $limit = 150): array {
-        $sql = "SELECT a.*, u.email AS actor_email
-                FROM " . self::TABLE . " a
-                LEFT JOIN users u ON a.user_id = u.id
+        $sql = "SELECT *
+                FROM audit_logs_v a
                 WHERE 1=1";
         $params = [];
 

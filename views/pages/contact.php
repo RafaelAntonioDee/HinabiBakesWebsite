@@ -1,6 +1,8 @@
 <?php
     $inquiryItem = trim($_GET['item'] ?? '');
     $initialMessage = old('message') ?: ($inquiryItem !== '' ? "Hello! I would like to inquire about ordering: {$inquiryItem}." : '');
+    $defaultName = old('name') ?: ($user['full_name'] ?? (\App\Core\Session::name() ?? ''));
+    $defaultEmail = old('email') ?: ($user['email'] ?? '');
 ?>
 <main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full">
     <div class="text-center max-w-xl mx-auto mb-10 space-y-2">
@@ -14,11 +16,13 @@
             <div>
                 <label class="block text-gray-800 font-semibold text-sm mb-1.5" for="name">Full Name</label>
                 <input type="text" id="name" name="name" required value="<?= e(old('name')) ?>" placeholder="Jane Doe" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
+                <input type="text" id="name" name="name" required value="<?= e($defaultName) ?>" placeholder="Jane Doe" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
             </div>
 
             <div>
                 <label class="block text-gray-800 font-semibold text-sm mb-1.5" for="email">Email Address</label>
                 <input type="email" id="email" name="email" required value="<?= e(old('email')) ?>" placeholder="jane@example.com" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
+                <input type="email" id="email" name="email" required value="<?= e($defaultEmail) ?>" placeholder="jane@example.com" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
             </div>
 
             <div>
@@ -68,7 +72,7 @@
                     </div>
                     <div>
                         <p class="font-semibold text-amber-100">Direct Contact</p>
-                        <p class="text-amber-200/80">hello@sweetcookieoven.com</p>
+                        <p class="text-amber-200/80">hello@hinabicakes.com</p>
                     </div>
                 </div>
             </div>

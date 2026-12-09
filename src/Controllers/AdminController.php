@@ -614,13 +614,15 @@ class AdminController extends Controller {
         if ($deactivated) {
             $this->auditLog->log('Deactivated Product', 'product', $id, "Soft-deleted (set inactive) product '{$prodName}'");
         }
-        $msg = $deactivated ? "'{$prodName}' has been set to inactive (hidden from menu)." : 'Failed to deactivate product.';
+        $msg = $deactivated
+            ? "'{$prodName}' has been set to inactive (hidden from menu)."
+            : ($this->productModel->getLastError() ?: 'Failed to deactivate product.');
         if ($this->isAjax()) {
             if ($deactivated) {
                 flash('success', $msg);
                 $this->json(['success' => true, 'message' => $msg, 'id' => $id, 'redirect' => url('/admin/products')]);
             }
-            $this->json(['success' => false, 'error' => $msg], 500);
+            $this->json(['success' => false, 'error' => $msg], 422);
         }
         flash($deactivated ? 'success' : 'error', $msg);
         $this->redirect('/admin/products');

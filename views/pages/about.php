@@ -186,9 +186,15 @@
                 </div>
 
                 <div class="pt-3 flex flex-wrap gap-3">
-                    <a href="<?= url('/contact') ?>" class="inline-block bg-amber-800 hover:bg-amber-900 text-white font-semibold text-xs md:text-sm px-5 py-3 rounded-lg shadow transition">
-                        Get in Touch
-                    </a>
+                    <?php if (\App\Core\Session::check()): ?>
+                        <a href="<?= url('/contact') ?>" class="inline-block bg-amber-800 hover:bg-amber-900 text-white font-semibold text-xs md:text-sm px-5 py-3 rounded-lg shadow transition">
+                            Get in Touch
+                        </a>
+                    <?php else: ?>
+                        <a href="<?= url('/login') ?>" class="inline-block bg-amber-800 hover:bg-amber-900 text-white font-semibold text-xs md:text-sm px-5 py-3 rounded-lg shadow transition">
+                            Log in to Inquire
+                        </a>
+                    <?php endif; ?>
                     <a href="<?= url('/products') ?>" class="inline-block bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold text-xs md:text-sm px-5 py-3 rounded-lg transition">
                         Browse Menu
                     </a>

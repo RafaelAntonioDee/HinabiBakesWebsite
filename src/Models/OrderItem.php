@@ -32,38 +32,14 @@ class OrderItem extends Model {
     }
 
     /**
-     * Bulk-insert multiple items for an order
-     */
-    public function createMany(int|string $orderId, array $items): bool {
-        $db = $this->getDb();
-
-        $stmt = $db->prepare(
-            "INSERT INTO order_items (order_id, product_id, quantity)
-             VALUES (:order_id, :product_id, :quantity)"
-        );
-
-        foreach ($items as $item) {
-            $stmt->bindValue(':order_id', (int)$orderId, PDO::PARAM_INT);
-            $stmt->bindValue(':product_id', (int)$item['product_id'], PDO::PARAM_INT);
-            $stmt->bindValue(':quantity', max(1, (int)$item['quantity']), PDO::PARAM_INT);
-            if (!$stmt->execute()) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Get all items for a given order joined with product info
+     * Get all items for a given order from vw_order_items_details
      */
     public function findByOrder(int|string $orderId): array {
         $stmt = $this->getDb()->prepare(
-            "SELECT oi.*, p.name AS product_name, p.price, p.image_url
-             FROM order_items oi
-             LEFT JOIN products p ON oi.product_id = p.id
-             WHERE oi.order_id = :order_id
-             ORDER BY oi.id ASC"
+            "SELECT *
+             FROM order_items_details_v
+             WHERE order_id = :order_id
+             ORDER BY id ASC"
         );
         $stmt->execute([':order_id' => (int)$orderId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
