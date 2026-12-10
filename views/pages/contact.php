@@ -1,8 +1,8 @@
 <?php
     $inquiryItem = trim($_GET['item'] ?? '');
     $initialMessage = old('message') ?: ($inquiryItem !== '' ? "Hello! I would like to inquire about ordering: {$inquiryItem}." : '');
-    $defaultName = old('name') ?: ($user['full_name'] ?? (\App\Core\Session::name() ?? ''));
-    $defaultEmail = old('email') ?: ($user['email'] ?? '');
+    $userName = (string)($user['full_name'] ?? (\App\Core\Session::name() ?? ''));
+    $userEmail = (string)($user['email'] ?? '');
 ?>
 <main class="max-w-7xl mx-auto px-4 py-12 flex-grow w-full">
     <div class="text-center max-w-xl mx-auto mb-10 space-y-2">
@@ -14,15 +14,13 @@
         <form action="<?= url('/contact') ?>" method="POST" data-ajax="true" data-reset-on-success="true" novalidate class="md:col-span-2 bg-white p-6 md:p-8 rounded-xl shadow-sm border border-amber-200/80 space-y-5">
             <div data-ajax-alert class="hidden"></div>
             <div>
-                <label class="block text-gray-800 font-semibold text-sm mb-1.5" for="name">Full Name</label>
-                <input type="text" id="name" name="name" required value="<?= e(old('name')) ?>" placeholder="Jane Doe" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
-                <input type="text" id="name" name="name" required value="<?= e($defaultName) ?>" placeholder="Jane Doe" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
+                <label class="block text-gray-800 font-semibold text-sm mb-1.5" for="contact_name">Full Name</label>
+                <input type="text" id="contact_name" value="<?= e($userName) ?>" readonly tabindex="-1" class="w-full px-4 py-2.5 bg-stone-100 text-stone-600 border border-stone-200 rounded-lg text-sm cursor-not-allowed focus:outline-none">
             </div>
 
             <div>
-                <label class="block text-gray-800 font-semibold text-sm mb-1.5" for="email">Email Address</label>
-                <input type="email" id="email" name="email" required value="<?= e(old('email')) ?>" placeholder="jane@example.com" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
-                <input type="email" id="email" name="email" required value="<?= e($defaultEmail) ?>" placeholder="jane@example.com" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-800 focus:border-amber-800 transition">
+                <label class="block text-gray-800 font-semibold text-sm mb-1.5" for="contact_email">Email Address</label>
+                <input type="email" id="contact_email" value="<?= e($userEmail) ?>" readonly tabindex="-1" class="w-full px-4 py-2.5 bg-stone-100 text-stone-600 border border-stone-200 rounded-lg text-sm cursor-not-allowed focus:outline-none">
             </div>
 
             <div>

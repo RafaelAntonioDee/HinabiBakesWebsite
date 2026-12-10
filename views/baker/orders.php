@@ -18,11 +18,13 @@
 <div id="bakerOrdersLiveWrap">
 <!-- Status Filter Tabs -->
 <?php
-    $activeQueueCount = (int)($stats['pending_count'] ?? 0)
-        + (int)($stats['baking_count'] ?? 0)
-        + (int)($stats['ready_count'] ?? 0);
+    $queueCounts = $queueCounts ?? [];
+    $pendingQueueCount = (int)($queueCounts['pending'] ?? $stats['pending_count'] ?? 0);
+    $bakingQueueCount = (int)($queueCounts['baking'] ?? $stats['baking_count'] ?? 0);
+    $readyQueueCount = (int)($queueCounts['ready'] ?? $stats['ready_count'] ?? 0);
+    $activeQueueCount = (int)($queueCounts['active'] ?? ($pendingQueueCount + $bakingQueueCount + $readyQueueCount));
     $typeFilter = $typeFilter ?? '';
-    $preorderCount = (int)($preorderCount ?? 0);
+    $preorderCount = (int)($queueCounts['preorder'] ?? $preorderCount ?? 0);
 ?>
 <div class="flex flex-wrap gap-2 mb-6">
     <a href="<?= url('/baker/orders') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition <?= ($currentFilter === null && $typeFilter !== 'preorder') ? 'bg-amber-900 text-white shadow' : 'bg-white text-stone-700 hover:bg-stone-100 border border-stone-200' ?>">
@@ -37,19 +39,19 @@
     <a href="<?= url('/baker/orders?status=1') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($currentFilter === 1) ? 'bg-amber-600 text-white shadow' : 'bg-white text-amber-800 hover:bg-amber-50 border border-amber-200' ?>">
         Pending
         <span class="px-1.5 rounded-full text-[10px] <?= ($currentFilter === 1) ? 'bg-amber-800 text-white' : 'bg-amber-100 text-amber-900' ?>">
-            <?= (int)($stats['pending_count'] ?? 0) ?>
+            <?= $pendingQueueCount ?>
         </span>
     </a>
     <a href="<?= url('/baker/orders?status=2') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($currentFilter === 2) ? 'bg-orange-600 text-white shadow' : 'bg-white text-orange-800 hover:bg-orange-50 border border-orange-200' ?>">
         Baking / In Oven
         <span class="px-1.5 rounded-full text-[10px] <?= ($currentFilter === 2) ? 'bg-orange-800 text-white' : 'bg-orange-100 text-orange-900' ?>">
-            <?= (int)($stats['baking_count'] ?? 0) ?>
+            <?= $bakingQueueCount ?>
         </span>
     </a>
     <a href="<?= url('/baker/orders?status=3') ?>" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 <?= ($currentFilter === 3) ? 'bg-blue-600 text-white shadow' : 'bg-white text-blue-800 hover:bg-blue-50 border border-blue-200' ?>">
         Ready for Delivery
         <span class="px-1.5 rounded-full text-[10px] <?= ($currentFilter === 3) ? 'bg-blue-800 text-white' : 'bg-blue-100 text-blue-900' ?>">
-            <?= (int)($stats['ready_count'] ?? 0) ?>
+            <?= $readyQueueCount ?>
         </span>
     </a>
 </div>

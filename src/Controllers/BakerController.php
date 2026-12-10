@@ -22,67 +22,88 @@ class BakerController extends Controller {
     }
 
     /**
-     * Baker Kitchen Dashboard Overview
+     * Filter out completed, cancelled, declined pre-orders, and unpaid GCash orders without a transaction number.
      */
-    public function index(): void {
-        $stats = $this->orderModel->getOrderStats();
-        $bakingQueue = $this->orderModel->getKitchenBakingSummary();
-        $activeOrders = array_values(array_filter(
-            $this->orderModel->getAllOrders(null, 20),
-            function ($o) {
-                $pa = $o['preorder_accepted'] ?? null;
-                $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && (int)($o['status'] ?? 0) === 1;
-                if (!$isPreorderAwaitingReview && (int)($o['payment_type_id'] ?? 0) === 2 && (int)($o['payment_status_id'] ?? 3) === 3 && trim((string)($o['transaction_number'] ?? '')) === '') {
+    private function filterVisibleQueueOrders(array $allOrders): array {
+        return array_values(array_filter($allOrders, function ($o) {
+            $st = (int)($o['status'] ?? 0);
+            if ($st === 4 || $st === 5) {
+                return false;
+            }
+            $pa = $o['preorder_accepted'] ?? null;
+            $isDeclined = !empty($o['is_preorder']) && ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
+            if ($isDeclined) {
+                return false;
+            }
+
+            // Keep pre-orders awaiting initial review; hide other pending GCash orders without a transaction number
+            $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && $st === 1;
+            if (!$isPreorderAwaitingReview) {
+                $isGcash = ((int)($o['payment_type_id'] ?? 0) === 2);
+                $isPaymentPending = ((int)($o['payment_status_id'] ?? 3) === 3);
+                $hasTx = trim((string)($o['transaction_number'] ?? '')) !== '';
+                if ($isGcash && $isPaymentPending && !$hasTx) {
                     return false;
                 }
-                return true;
             }
-        ));
-        $activeOrders = array_slice($activeOrders, 0, 10);
-        $products = $this->productModel->allForManagement();
+            return true;
+        }));
+    }
 
-        // Calculate out-of-stock items
+    /**
+     * Count visible kitchen queue orders per category so tab/KPI badges match displayed cards.
+     */
+    private function buildQueueCounts(array $visibleQueue): array {
+        return [
+            'active'   => count($visibleQueue),
+            'preorder' => count(array_filter($visibleQueue, fn($o) => !empty($o['is_preorder']))),
+            'pending'  => count(array_filter($visibleQueue, fn($o) => (int)($o['status'] ?? 0) === 1)),
+            'baking'   => count(array_filter($visibleQueue, fn($o) => (int)($o['status'] ?? 0) === 2)),
+            'ready'    => count(array_filter($visibleQueue, fn($o) => (int)($o['status'] ?? 0) === 3)),
+        ];
+    }
+
+    /**
+     * Gather Baker Dashboard payload for initial render and live polling.
+     */
+    private function getDashboardPayload(): array {
+        $visibleQueue = $this->filterVisibleQueueOrders($this->orderModel->getAllOrders(null, 200, 'ASC'));
+        $queueCounts = $this->buildQueueCounts($visibleQueue);
+        $stats = $this->orderModel->getOrderStats();
+        $stats['pending_count'] = $queueCounts['pending'];
+        $stats['baking_count'] = $queueCounts['baking'];
+        $stats['ready_count'] = $queueCounts['ready'];
+
+        // Show newest visible active orders first on dashboard overview
+        $activeOrders = array_slice(array_reverse($visibleQueue), 0, 10);
+        $bakingQueue = $this->orderModel->getKitchenBakingSummary();
+        $products = $this->productModel->allForManagement();
         $outOfStockCount = count(array_filter($products, fn($p) => ((int)($p['stock'] ?? 0) <= 0) || empty($p['is_active'])));
 
-        $this->view('baker/dashboard', [
-            'pageTitle'       => 'Baker Kitchen Dashboard - Hinabi Bakes',
+        return [
             'stats'           => $stats,
             'bakingQueue'     => $bakingQueue,
             'activeOrders'    => $activeOrders,
             'totalProducts'   => count($products),
             'outOfStockCount' => $outOfStockCount,
-        ], false);
+        ];
+    }
+
+    /**
+     * Baker Kitchen Dashboard Overview
+     */
+    public function index(): void {
+        $this->view('baker/dashboard', array_merge(
+            ['pageTitle' => 'Baker Kitchen Dashboard - Hinabi Bakes'],
+            $this->getDashboardPayload()
+        ), false);
     }
 
     /**
      * Live JSON snapshot for Baker Kitchen Dashboard polling
      */
     public function liveData(): void {
-        $stats = $this->orderModel->getOrderStats();
-        $bakingQueue = $this->orderModel->getKitchenBakingSummary();
-        $activeOrders = array_values(array_filter(
-            $this->orderModel->getAllOrders(null, 20),
-            function ($o) {
-                $pa = $o['preorder_accepted'] ?? null;
-                $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && (int)($o['status'] ?? 0) === 1;
-                if (!$isPreorderAwaitingReview && (int)($o['payment_type_id'] ?? 0) === 2 && (int)($o['payment_status_id'] ?? 3) === 3 && trim((string)($o['transaction_number'] ?? '')) === '') {
-                    return false;
-                }
-                return true;
-            }
-        ));
-        $activeOrders = array_slice($activeOrders, 0, 10);
-        $products = $this->productModel->allForManagement();
-        $outOfStockCount = count(array_filter($products, fn($p) => ((int)($p['stock'] ?? 0) <= 0) || empty($p['is_active'])));
-
-        $this->json([
-            'success'         => true,
-            'stats'           => $stats,
-            'bakingQueue'     => $bakingQueue,
-            'activeOrders'    => $activeOrders,
-            'totalProducts'   => count($products),
-            'outOfStockCount' => $outOfStockCount,
-        ]);
+        $this->json(array_merge(['success' => true], $this->getDashboardPayload()));
     }
 
     /**
@@ -94,34 +115,24 @@ class BakerController extends Controller {
         if ($statusFilter === 4) {
             $statusFilter = null;
         }
-        $activeAll = array_values(array_filter(
-            $this->orderModel->getAllOrders($statusFilter, 100, 'ASC'),
-            function ($o) {
-                if ((int)($o['status'] ?? 0) === 4) return false;
-                $pa = $o['preorder_accepted'] ?? null;
-                $isDeclined = !empty($o['is_preorder']) && ($pa === false || $pa === 0 || $pa === '0' || $pa === 'f' || $pa === 'false');
-                if ($isDeclined) return false;
 
-                // Keep pre-orders awaiting initial review; hide other pending GCash orders without a transaction number
-                $isPreorderAwaitingReview = !empty($o['is_preorder']) && $pa === null && (int)($o['status'] ?? 0) === 1;
-                if (!$isPreorderAwaitingReview) {
-                    $isGcash = ((int)($o['payment_type_id'] ?? 0) === 2);
-                    $isPaymentPending = ((int)($o['payment_status_id'] ?? 3) === 3);
-                    $hasTx = trim((string)($o['transaction_number'] ?? '')) !== '';
-                    if ($isGcash && $isPaymentPending && !$hasTx) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-        ));
-        $preorderCount = count(array_filter($activeAll, fn($o) => !empty($o['is_preorder'])));
-        $orders = ($typeFilter === 'preorder')
-            ? array_values(array_filter($activeAll, fn($o) => !empty($o['is_preorder'])))
-            : $activeAll;
+        // Always build full visible queue first so all category counts match displayed cards
+        $visibleQueue = $this->filterVisibleQueueOrders($this->orderModel->getAllOrders(null, 200, 'ASC'));
+        $queueCounts = $this->buildQueueCounts($visibleQueue);
+
+        if ($typeFilter === 'preorder') {
+            $orders = array_values(array_filter($visibleQueue, fn($o) => !empty($o['is_preorder'])));
+        } elseif ($statusFilter !== null) {
+            $orders = array_values(array_filter($visibleQueue, fn($o) => (int)($o['status'] ?? 0) === $statusFilter));
+        } else {
+            $orders = $visibleQueue;
+        }
 
         $statuses = $this->orderModel->getAllStatuses();
         $stats = $this->orderModel->getOrderStats();
+        $stats['pending_count'] = $queueCounts['pending'];
+        $stats['baking_count'] = $queueCounts['baking'];
+        $stats['ready_count'] = $queueCounts['ready'];
         $bakingQueue = $this->orderModel->getKitchenBakingSummary();
 
         $this->view('baker/orders', [
@@ -130,7 +141,8 @@ class BakerController extends Controller {
             'statuses'      => $statuses,
             'currentFilter' => $statusFilter,
             'typeFilter'    => $typeFilter,
-            'preorderCount' => $preorderCount,
+            'queueCounts'   => $queueCounts,
+            'preorderCount' => $queueCounts['preorder'],
             'stats'         => $stats,
             'bakingQueue'   => $bakingQueue,
         ], false);

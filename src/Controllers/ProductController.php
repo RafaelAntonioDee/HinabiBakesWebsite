@@ -16,14 +16,14 @@ class ProductController extends Controller {
         $userId = Session::id();
         $reviewModel = new ProductReview();
         $reviewsData = $reviewModel->getAllReviewsData($userId);
-        $hasOrdered = $userId ? $reviewModel->hasUserOrdered((int)$userId) : false;
+        $orderedProductIds = $userId ? $reviewModel->getOrderedProductIds((int)$userId) : [];
 
         $this->view('pages/products', [
-            'pageTitle'    => 'Cookies & Cakes Menu - Hinabi Bakes',
-            'products'     => $products,
-            'categories'   => $categories,
-            'reviewsData'  => $reviewsData,
-            'hasOrdered'   => $hasOrdered,
+            'pageTitle'         => 'Cookies & Cakes Menu - Hinabi Bakes',
+            'products'          => $products,
+            'categories'        => $categories,
+            'reviewsData'       => $reviewsData,
+            'orderedProductIds' => $orderedProductIds,
         ]);
     }
 
@@ -54,14 +54,15 @@ class ProductController extends Controller {
         $userId = (int)Session::id();
 
         $reviewModel = new ProductReview();
-        if (!$reviewModel->hasUserOrdered($userId)) {
-            $this->json(['success' => false, 'error' => 'You can only leave a review after placing an order.'], 403);
+        if (!$reviewModel->hasUserOrderedProduct($userId, $productId)) {
+            $this->json(['success' => false, 'error' => 'You can only review products you have ordered.'], 403);
             return;
         }
         $saved = $reviewModel->saveReview($productId, $userId, $rating, $comment);
 
         if (!$saved) {
-            $this->json(['success' => false, 'error' => 'Failed to save review.'], 500);
+            $err = $reviewModel->getLastError() ?: 'Failed to save review.';
+            $this->json(['success' => false, 'error' => $err], 422);
             return;
         }
 

@@ -157,19 +157,54 @@ class ProductReview extends Model {
     }
 
     /**
-     * Check whether a user has placed at least one non-cancelled order.
+     * Get distinct product IDs that a user has ordered (non-cancelled, non-declined).
+     *
+     * @return int[]
      */
-    public function hasUserOrdered(int $userId): bool {
+    public function getOrderedProductIds(int $userId): array {
         if ($userId <= 0) {
+            return [];
+        }
+        try {
+            $stmt = $this->getDb()->prepare("
+                SELECT DISTINCT oi.product_id
+                FROM order_items oi
+                INNER JOIN orders o ON o.id = oi.order_id
+                WHERE o.user_id = :user_id
+                  AND o.status <> 5
+                  AND NOT (o.is_preorder = TRUE AND o.preorder_accepted IS FALSE)
+            ");
+            $stmt->execute([':user_id' => $userId]);
+            return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Check whether a user has ordered a specific product (non-cancelled, non-declined).
+     */
+    public function hasUserOrderedProduct(int $userId, int $productId): bool {
+        if ($userId <= 0 || $productId <= 0) {
             return false;
         }
         try {
-            $stmt = $this->getDb()->prepare(
-                "SELECT 1 FROM orders WHERE user_id = :user_id AND status != 5 LIMIT 1"
-            );
-            $stmt->execute([':user_id' => $userId]);
+            $stmt = $this->getDb()->prepare("
+                SELECT 1
+                FROM order_items oi
+                INNER JOIN orders o ON o.id = oi.order_id
+                WHERE o.user_id = :user_id
+                  AND oi.product_id = :product_id
+                  AND o.status <> 5
+                  AND NOT (o.is_preorder = TRUE AND o.preorder_accepted IS FALSE)
+                LIMIT 1
+            ");
+            $stmt->execute([
+                ':user_id'    => $userId,
+                ':product_id' => $productId,
+            ]);
             return (bool)$stmt->fetchColumn();
-        } catch (PDOException $e) {
+        } catch (Throwable $e) {
             return false;
         }
     }

@@ -41,20 +41,24 @@ class ContactController extends Controller {
         }
 
         $userId = (int)Session::id();
-        $name = trim($_POST['name'] ?? '');
-        $email = trim($_POST['email'] ?? '');
+        $user = (new User())->findById($userId);
+        if (!$user) {
+            Session::logout();
+            $err = 'Please log in to send an inquiry.';
+            if ($this->isAjax()) {
+                $this->json(['success' => false, 'error' => $err], 401);
+            }
+            flash('error', $err);
+            $this->redirect('/login');
+            return;
+        }
+
+        // Always use the authenticated account's name & email
+        $name = trim((string)($user['full_name'] ?? ''));
+        $email = trim((string)($user['email'] ?? ''));
         $message = trim($_POST['message'] ?? '');
 
-        // Validation (check all fields at once)
         $errors = [];
-        if ($name === '') {
-            $errors['name'] = 'Full name is required.';
-        }
-        if ($email === '') {
-            $errors['email'] = 'Email address is required.';
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $errors['email'] = 'Enter a valid email address.';
-        }
         if ($message === '') {
             $errors['message'] = 'Message is required.';
         }
@@ -64,7 +68,7 @@ class ContactController extends Controller {
                 $this->json(['success' => false, 'errors' => $errors, 'error' => reset($errors)], 400);
             }
             flash('error', implode(' ', $errors));
-            $_SESSION['old_input'] = ['name' => $name, 'email' => $email, 'message' => $message];
+            $_SESSION['old_input'] = ['message' => $message];
             $this->redirect('/contact');
             return;
         }
@@ -78,7 +82,7 @@ class ContactController extends Controller {
                     $this->json(['success' => false, 'error' => $err], 422);
                 }
                 flash('error', $err);
-                $_SESSION['old_input'] = ['name' => $name, 'email' => $email, 'message' => $message];
+                $_SESSION['old_input'] = ['message' => $message];
                 $this->redirect('/contact');
                 return;
             }
@@ -94,7 +98,7 @@ class ContactController extends Controller {
                 $this->json(['success' => false, 'error' => $err], 500);
             }
             flash('error', $err);
-            $_SESSION['old_input'] = ['name' => $name, 'email' => $email, 'message' => $message];
+            $_SESSION['old_input'] = ['message' => $message];
         }
 
         $this->redirect('/contact');

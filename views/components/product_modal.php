@@ -286,7 +286,7 @@
                 </div>
 
                 <!-- Review Submission Section -->
-                <template x-if="isLoggedIn && hasOrdered">
+                <template x-if="isLoggedIn && canReviewActiveProduct()">
                     <div class="mt-auto pt-4 border-t border-amber-200/60 space-y-3 flex-shrink-0">
                         <div class="flex items-center justify-between">
                             <div>
@@ -343,12 +343,12 @@
                     </div>
                 </template>
 
-                <!-- Order Required Prompt for Logged-in Users Without Orders -->
-                <template x-if="isLoggedIn && !hasOrdered">
+                <!-- Order Required Prompt for Logged-in Users Who Haven't Ordered This Item -->
+                <template x-if="isLoggedIn && !canReviewActiveProduct()">
                     <div class="mt-auto pt-4 border-t border-amber-200/60 flex-shrink-0">
                         <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-center space-y-1.5">
                             <div class="text-xs font-bold text-amber-950">Order Required to Review</div>
-                            <p class="text-xs text-stone-600">Place your first order with our bakery to leave a rating and review.</p>
+                            <p class="text-xs text-stone-600">Order this item first before leaving a rating and review.</p>
                         </div>
                     </div>
                 </template>
@@ -393,12 +393,20 @@ function productCatalog() {
         loggedInUser: <?= json_encode($sessionUser) ?>,
         loggedInUserId: <?= json_encode($sessionUserId) ?>,
         isLoggedIn: <?= json_encode($isLoggedIn) ?>,
-        hasOrdered: <?= !empty($hasOrdered) ? 'true' : 'false' ?>,
+        orderedProductIds: <?= json_encode(array_values(array_map('intval', $orderedProductIds ?? []))) ?>,
         reviewComment: '',
         reviewSubmitted: false,
         isSubmitting: false,
         productsMap: <?= json_encode($productsMap, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
         reviewsData: <?= json_encode($reviewsData ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
+
+        canReviewActiveProduct() {
+            if (!this.isLoggedIn || !this.activeProduct) {
+                return false;
+            }
+            const activeId = Number(this.activeProduct.id);
+            return this.orderedProductIds.map(Number).includes(activeId);
+        },
 
         getSummary() {
             if (!this.activeProduct) {
@@ -595,7 +603,8 @@ function productCatalog() {
             })
             .fail(function(err) {
                 console.error('Review submission failed:', err);
-                if (window.showNotification) window.showNotification('Failed to submit review.', 'error');
+                const msg = (err.responseJSON && err.responseJSON.error) ? err.responseJSON.error : 'Failed to submit review.';
+                if (window.showNotification) window.showNotification(msg, 'error');
             })
             .always(function() {
                 self.isSubmitting = false;

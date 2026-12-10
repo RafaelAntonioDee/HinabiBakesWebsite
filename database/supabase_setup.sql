@@ -390,8 +390,14 @@ INNER JOIN products p
     ON oi.product_id = p.id
 INNER JOIN product_categories pc
     ON p.category_id = pc.id
+LEFT JOIN payments pay
+    ON o.payment_id = pay.id
 WHERE o.status IN (1, 2)
   AND NOT (o.is_preorder = TRUE AND o.preorder_accepted IS FALSE)
+  AND (
+      (o.is_preorder = TRUE AND o.preorder_accepted IS NULL AND o.status = 1)
+      OR NOT (pay.payment_type = 2 AND pay.payment_status = 3 AND COALESCE(TRIM(pay.transaction_number), '') = '')
+  )
 GROUP BY p.id, p.name, pc.category_name;
 
 -- 7. Product reviews joined with user display name
@@ -479,7 +485,7 @@ BEFORE UPDATE ON product_reviews
 FOR EACH ROW
 EXECUTE FUNCTION trg_fn_before_review_update();
 
--- 3. (BEFORE INSERT) Require at least one non-cancelled order
+-- 3. (BEFORE INSERT) Require the user to have ordered this product (non-cancelled, non-declined)
 CREATE OR REPLACE FUNCTION trg_fn_before_review_insert()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -489,8 +495,16 @@ BEGIN
         RAISE EXCEPTION 'ERROR: You must be logged in to leave a review.';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM orders WHERE user_id = NEW.user_id AND status <> 5) THEN
-        RAISE EXCEPTION 'ERROR: You must place an order before leaving a review.';
+    IF NOT EXISTS (
+        SELECT 1
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE o.user_id = NEW.user_id
+          AND oi.product_id = NEW.product_id
+          AND o.status <> 5
+          AND NOT (o.is_preorder = TRUE AND o.preorder_accepted IS FALSE)
+    ) THEN
+        RAISE EXCEPTION 'ERROR: You must order this product before leaving a review.';
     END IF;
 
     RETURN NEW;
