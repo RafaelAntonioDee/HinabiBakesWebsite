@@ -1,10 +1,5 @@
 <?php
 
-// Ensure session is started safely
-if (session_status() === PHP_SESSION_NONE) {
-    @session_start();
-}
-
 /**
  * Load environment variables from .env file
  */
@@ -36,7 +31,7 @@ function loadEnv($path) {
     }
 }
 
-// Load .env from project root
+// Load .env from project root before session & autoloader initialization
 loadEnv(dirname(__DIR__) . '/.env');
 
 /**
@@ -73,6 +68,29 @@ spl_autoload_register(function ($class) {
     }
 });
 
+// Start session using database-backed persistence when DB is reachable (safe for Vercel/serverless)
+if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    @ini_set('session.use_strict_mode', '1');
+    @session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+
+    try {
+        \App\Core\Database::getConnection();
+        session_set_save_handler(new \App\Core\DbSessionHandler(), true);
+    } catch (\Throwable $e) {
+        // Fall back to default PHP file sessions if DB isn't ready yet
+        error_log('DB session handler fallback: ' . $e->getMessage());
+    }
+    @session_start();
+}
+
 /**
  * Calculate dynamic application base path for flexible deployment
  * (Works both under http://localhost/subdir/... and standalone domain)
@@ -83,8 +101,16 @@ function getBasePath() {
         return $basePath;
     }
 
+    if (defined('APP_VERCEL') || getenv('VERCEL') || getenv('VERCEL_ENV')) {
+        $basePath = '';
+        return $basePath;
+    }
+
     $scriptDir = dirname($_SERVER['SCRIPT_NAME'] ?? '');
     $scriptDir = str_replace('\\', '/', $scriptDir);
+    if ($scriptDir === '/api' || str_ends_with($scriptDir, '/api')) {
+        $scriptDir = substr($scriptDir, 0, -4);
+    }
     $trimmed = trim($scriptDir, '/.');
     $basePath = ($trimmed === '') ? '' : '/' . $trimmed;
     return $basePath;
@@ -179,6 +205,11 @@ function old($key, $default = '') {
  * Return the uploaded GCash QR image URL (with cache-busting timestamp), or null if using placeholder.
  */
 function gcashQrUrl(): ?string {
+    $dbUrl = trim((string)(new \App\Models\StoreSetting())->get('gcash_qr_url', ''));
+    if ($dbUrl !== '') {
+        return $dbUrl;
+    }
+
     $pointerFile = dirname(__DIR__) . '/storage/gcash_qr_url.txt';
     if (is_file($pointerFile)) {
         $url = trim((string)@file_get_contents($pointerFile));
@@ -206,6 +237,19 @@ function storeLocation(): array {
         'longitude' => 121.0806,
         'address'   => 'Biñan City, Laguna (Default)',
     ];
+
+    $dbJson = (new \App\Models\StoreSetting())->get('store_location');
+    if ($dbJson !== null && $dbJson !== '') {
+        $decoded = json_decode($dbJson, true);
+        if (is_array($decoded) && isset($decoded['latitude'], $decoded['longitude']) && is_numeric($decoded['latitude']) && is_numeric($decoded['longitude'])) {
+            return [
+                'latitude'  => (float)$decoded['latitude'],
+                'longitude' => (float)$decoded['longitude'],
+                'address'   => trim((string)($decoded['address'] ?? '')) ?: 'Custom Store Pin',
+            ];
+        }
+    }
+
     $file = dirname(__DIR__) . '/storage/store_location.json';
     if (!is_file($file)) {
         return $default;

@@ -192,6 +192,21 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 17. Store Settings Table (persists GCash QR URL and store pin in DB)
+CREATE TABLE IF NOT EXISTS store_settings (
+    setting_key VARCHAR(100) PRIMARY KEY,
+    setting_value TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 18. PHP Sessions Table (serverless-safe session persistence)
+CREATE TABLE IF NOT EXISTS php_sessions (
+    id VARCHAR(128) PRIMARY KEY,
+    payload TEXT NOT NULL DEFAULT '',
+    last_activity TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_php_sessions_last_activity ON php_sessions(last_activity);
+
 -- ==========================================================
 -- Seed Products Data (11 Cookies + 6 Cakes)
 -- ==========================================================
@@ -1512,5 +1527,26 @@ BEGIN
 EXCEPTION
     WHEN OTHERS THEN
         NULL;
+END;
+$$;
+
+-- 37. (IN) Save or update a store setting
+CREATE OR REPLACE PROCEDURE sproc_save_store_setting(
+    IN p_key VARCHAR,
+    IN p_value TEXT,
+    OUT status_message VARCHAR
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO store_settings (setting_key, setting_value, updated_at)
+    VALUES (TRIM(p_key), p_value, CURRENT_TIMESTAMP)
+    ON CONFLICT (setting_key)
+    DO UPDATE SET setting_value = EXCLUDED.setting_value,
+                  updated_at = CURRENT_TIMESTAMP;
+    status_message := 'Store setting successfully saved.';
+EXCEPTION
+    WHEN OTHERS THEN
+        status_message := 'ERROR: Unable to save store setting.';
 END;
 $$;

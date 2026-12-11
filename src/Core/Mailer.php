@@ -109,7 +109,10 @@ HTML;
         $logDir = dirname($logPath);
 
         if (!is_dir($logDir) && !@mkdir($logDir, 0775, true) && !is_dir($logDir)) {
-            throw new RuntimeException("Unable to create mail log directory: {$logDir}");
+            // Fall back to system temp dir on read-only serverless filesystems
+            $logPath = sys_get_temp_dir() . '/hinabi_mail.log';
+        } elseif (!is_writable($logDir) && (!file_exists($logPath) || !is_writable($logPath))) {
+            $logPath = sys_get_temp_dir() . '/hinabi_mail.log';
         }
 
         $entry = sprintf(

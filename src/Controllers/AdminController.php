@@ -7,6 +7,7 @@ use App\Core\Session;
 use App\Core\SupabaseStorage;
 use App\Models\AuditLog;
 use App\Models\DiscountCode;
+use App\Models\StoreSetting;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\Order;
@@ -788,11 +789,22 @@ class AdminController extends Controller {
             }
 
             $qrPublicUrl = $uploadRes['url'] . '?v=' . time();
-            $storageDir = dirname(__DIR__, 2) . '/storage';
-            if (!is_dir($storageDir)) {
-                @mkdir($storageDir, 0775, true);
+            $savedSetting = (new StoreSetting())->set('gcash_qr_url', $qrPublicUrl);
+            if (!$savedSetting) {
+                $err = 'QR uploaded, but failed to save QR setting in database.';
+                if ($this->isAjax()) {
+                    $this->json(['success' => false, 'error' => $err], 500);
+                }
+                flash('error', $err);
+                $this->redirect('/admin');
+                return;
             }
-            file_put_contents($storageDir . '/gcash_qr_url.txt', $qrPublicUrl);
+
+            // Optional local fallback mirror when filesystem is writable
+            $storageDir = dirname(__DIR__, 2) . '/storage';
+            if ((is_dir($storageDir) && is_writable($storageDir)) || @mkdir($storageDir, 0775, true)) {
+                @file_put_contents($storageDir . '/gcash_qr_url.txt', $qrPublicUrl);
+            }
 
             $this->auditLog->log('Updated GCash QR', 'system', null, 'Uploaded new GCash QR code to Supabase bucket (' . $ext . ')');
             $msg = 'GCash QR code uploaded to Supabase bucket!';
@@ -853,9 +865,13 @@ class AdminController extends Controller {
             return;
         }
 
-        $storageDir = dirname(__DIR__, 2) . '/storage';
-        if (!is_dir($storageDir) && !mkdir($storageDir, 0775, true)) {
-            $err = 'Could not create storage directory.';
+        $payload = [
+            'latitude'  => round($lat, 6),
+            'longitude' => round($lng, 6),
+            'address'   => $address !== '' ? $address : 'Custom Store Pin',
+        ];
+        if (!(new StoreSetting())->set('store_location', json_encode($payload))) {
+            $err = 'Failed to save store location.';
             if ($this->isAjax()) {
                 $this->json(['success' => false, 'error' => $err], 500);
             }
@@ -864,19 +880,10 @@ class AdminController extends Controller {
             return;
         }
 
-        $payload = [
-            'latitude'  => round($lat, 6),
-            'longitude' => round($lng, 6),
-            'address'   => $address !== '' ? $address : 'Custom Store Pin',
-        ];
-        if (file_put_contents($storageDir . '/store_location.json', json_encode($payload, JSON_PRETTY_PRINT)) === false) {
-            $err = 'Failed to save store location.';
-            if ($this->isAjax()) {
-                $this->json(['success' => false, 'error' => $err], 500);
-            }
-            flash('error', $err);
-            $this->redirect('/admin');
-            return;
+        // Optional local fallback mirror when filesystem is writable
+        $storageDir = dirname(__DIR__, 2) . '/storage';
+        if ((is_dir($storageDir) && is_writable($storageDir)) || @mkdir($storageDir, 0775, true)) {
+            @file_put_contents($storageDir . '/store_location.json', json_encode($payload, JSON_PRETTY_PRINT));
         }
 
         $this->auditLog->log('Updated Store Location', 'system', null, "Updated store pin to {$payload['latitude']}, {$payload['longitude']} ({$payload['address']})");
