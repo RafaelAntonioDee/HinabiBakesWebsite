@@ -134,6 +134,23 @@ function asset($path = '') {
 }
 
 /**
+ * Generate cache-friendly asset URL keyed by file modification timestamp
+ */
+function assetVersioned($path = '') {
+    $clean = ltrim($path, '/');
+    $full = dirname(__DIR__) . '/public/' . $clean;
+    $ver = is_file($full) ? (string)filemtime($full) : '1';
+    return asset($clean) . '?v=' . $ver;
+}
+
+/**
+ * Single source of truth for the brand logo / favicon URL
+ */
+function brandLogoUrl(): string {
+    return 'https://png.pngtree.com/recommend-works/png-clipart/20240728/ourmid/pngtree-simple-logo-of-chocolate-cookies-png-image_13238339.png';
+}
+
+/**
  * Get current normalized route path relative to application root
  */
 function currentRoute() {

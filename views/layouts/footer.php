@@ -31,6 +31,6 @@
         </div>
     </footer>
 
-    <script src="<?= asset('assets/js/main.js') ?>?v=<?= time() ?>"></script>
+    <script src="<?= assetVersioned('assets/js/main.js') ?>"></script>
 </body>
 </html>

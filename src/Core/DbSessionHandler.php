@@ -11,6 +11,7 @@ use Throwable;
  */
 class DbSessionHandler implements SessionHandlerInterface {
     private int $ttl;
+    private array $loadedNonEmpty = [];
 
     public function __construct(?int $ttl = null) {
         $this->ttl = $ttl ?? max(300, (int)(ini_get('session.gc_maxlifetime') ?: 1440));
@@ -38,7 +39,11 @@ class DbSessionHandler implements SessionHandlerInterface {
             $stmt->bindValue(':ttl', $this->ttl, PDO::PARAM_INT);
             $stmt->execute();
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            return $row ? (string)$row['payload'] : '';
+            $payload = $row ? (string)$row['payload'] : '';
+            if ($payload !== '') {
+                $this->loadedNonEmpty[$id] = true;
+            }
+            return $payload;
         } catch (Throwable $e) {
             error_log('DbSessionHandler read failed: ' . $e->getMessage());
             return '';
@@ -46,6 +51,10 @@ class DbSessionHandler implements SessionHandlerInterface {
     }
 
     public function write(string $id, string $data): bool {
+        // Avoid an unnecessary DB write on public guest pages when no session data was set
+        if ($data === '' && empty($this->loadedNonEmpty[$id])) {
+            return true;
+        }
         try {
             $db = Database::getConnection();
             $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -65,7 +74,11 @@ class DbSessionHandler implements SessionHandlerInterface {
             }
             $stmt->bindValue(':id', $id);
             $stmt->bindValue(':payload', $data);
-            return $stmt->execute();
+            $ok = $stmt->execute();
+            if ($ok && $data !== '') {
+                $this->loadedNonEmpty[$id] = true;
+            }
+            return $ok;
         } catch (Throwable $e) {
             error_log('DbSessionHandler write failed: ' . $e->getMessage());
             return false;

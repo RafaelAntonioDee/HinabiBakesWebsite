@@ -35,7 +35,7 @@ $_initialCartCount = $_isLoggedIn ? (new \App\Models\Cart())->getItemCount(\App\
             <div class="flex items-center gap-3 sm:gap-4 flex-shrink-0">
                 <!-- Brand Logo -->
                 <a href="<?= url('/') ?>" class="text-xl sm:text-2xl font-bold text-amber-900 flex items-center space-x-2 flex-shrink-0 group">
-                    <img src="https://png.pngtree.com/recommend-works/png-clipart/20240728/ourmid/pngtree-simple-logo-of-chocolate-cookies-png-image_13238339.png"
+                    <img src="<?= e(brandLogoUrl()) ?>"
                          alt="Hinabi Bakes Logo"
                          class="w-8 h-8 sm:w-9 sm:h-9 object-contain flex-shrink-0">
                     <span class="group-hover:text-amber-800 transition whitespace-nowrap">Hinabi Bakes</span>
