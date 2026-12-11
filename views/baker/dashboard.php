@@ -326,7 +326,7 @@ $(document).ready(function() {
 
             const preOrderBadge = ord.is_preorder
                 ? '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-800">Pre-Order</span>' +
-                  (ord.preorder_deadline ? '<div class="text-[11px] font-semibold text-purple-700 mt-0.5">Due ' + esc(new Date(ord.preorder_deadline).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div>' : '')
+                  (ord.preorder_deadline ? '<div class="text-[11px] font-semibold text-purple-700 mt-0.5">Due ' + esc(new Date(ord.preorder_deadline).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div>' : '')
                 : '';
 
             return '<tr class="hover:bg-amber-50/40 transition">' +

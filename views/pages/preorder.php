@@ -461,7 +461,7 @@ function preOrderPage() {
         formattedDeadline() {
             if (!this.deadline) return 'Not selected';
             const d = new Date(this.deadline);
-            return isNaN(d.getTime()) ? this.deadline : d.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+            return isNaN(d.getTime()) ? this.deadline : d.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
         },
 
         onAddressSaved(savedAddr) {

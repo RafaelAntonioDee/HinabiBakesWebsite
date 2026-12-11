@@ -1,5 +1,8 @@
 <?php
 
+// Enforce Philippine Time (UTC+8) across all timestamps, order numbers, and deadlines
+date_default_timezone_set('Asia/Manila');
+
 /**
  * Load environment variables from .env file
  */

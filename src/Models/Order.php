@@ -338,8 +338,8 @@ class Order extends Model {
             }
             $paymentId = (int)($payRow['new_payment_id'] ?? 0);
 
-            // 2. Create order record via sproc_insert_order (COD -> 2 Baking; GCash/Bank -> 1 Pending)
-            $orderStatusId = ($paymentTypeId === self::PAYMENT_TYPES['cod']) ? 2 : 1;
+            // 2. Create order record via sproc_insert_order (all new orders start as 1 Pending)
+            $orderStatusId = 1;
             $ordStmt = $db->prepare(
                 "CALL sproc_insert_order(
                     :order_number, :user_id, :address_id, :status, :subtotal, :delivery_fee,
@@ -388,7 +388,7 @@ class Order extends Model {
                 'order_id'     => $orderId,
                 'order_number' => $orderNumber,
                 'status_id'    => $orderStatusId,
-                'status_name'  => $orderStatusId === 2 ? 'Baking' : 'Pending',
+                'status_name'  => 'Pending',
                 'total'        => $totalAmount,
             ];
         } catch (\Throwable $e) {
